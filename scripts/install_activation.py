@@ -13,7 +13,11 @@ import sys
 ROOT = Path(__file__).resolve().parents[1]
 BEGIN = '<!-- PURRNET-EXPERT AUTO-ACTIVATION BEGIN -->'
 END = '<!-- PURRNET-EXPERT AUTO-ACTIVATION END -->'
-MANIFEST_SIGNS = ('dev.purrnet.purrnet', 'purrnet/purrnet', 'purrnet.git', 'dev.purrnet.purrdiction', 'purrdiction.git')
+MANIFEST_SIGNS = (
+    'dev.purrnet.purrnet', 'purrnet/purrnet', 'purrnet.git',
+    'dev.purrnet.purrdiction', 'purrdiction.git',
+    'dev.purrnet.voice', 'dev.purrnet.services', 'dev.purrnet.host-migration', 'dev.purrnet.purrlobby',
+)
 
 
 def is_purrnet_project(project: Path) -> bool:
@@ -23,6 +27,15 @@ def is_purrnet_project(project: Path) -> bool:
             s = p.read_text(encoding='utf-8', errors='replace').lower()
             if any(x in s for x in MANIFEST_SIGNS):
                 return True
+    packages_dir = project / 'Packages'
+    if packages_dir.is_dir():
+        for pkg_json in packages_dir.glob('*/package.json'):
+            if pkg_json.is_file() and not pkg_json.is_symlink():
+                try:
+                    if '"dev.purrnet.' in pkg_json.read_text(encoding='utf-8', errors='replace').lower():
+                        return True
+                except OSError:
+                    continue
     if (project/'Assets/PurrNet').is_dir() or (project/'Assets/PurrDiction').is_dir():
         return True
     return False

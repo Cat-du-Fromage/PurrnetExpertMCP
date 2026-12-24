@@ -1,5 +1,5 @@
-# Examples PurrNet classic
+# Classic PurrNet examples
 
-The examples `assets/unity/ExampleNetworkCounter.cs` and `ExampleWorldSeed.cs` are **pedagogical not compiled in Unity**. Copy them after checking the attribute and namespace version in the project package. See `references/core/sync-types.md` and `rpc-and-broadcasts.md` before any modification.
+`assets/unity/ExampleNetworkCounter.cs`, `ExampleWorldSeed.cs`, and `ExampleNetworkAnimator.cs` are **educational examples not compiled in Unity here**. Verify attributes, namespaces, and signatures against your installed PurrNet package before copying them into a project. Read `references/core/sync-types.md`, `references/core/rpc-and-broadcasts.md`, and `references/components/network-animator.md` before modifying.
 
-The agent must not generate a ready-to-use code without actual API validation. Use the official documentation as a reference to the extracts and indicate D1/D2/D3/... explicitly.
+Never present uncompiled examples as runtime-verified production code; always report the actual evidence level (`P0`–`P6`).

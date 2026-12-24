@@ -33,7 +33,7 @@ REQUIRED GATES : D1 through D6 as applicable
 - Cases tested: host, two remote clients, dedicated, late join, permissions, transport, prediction according to range.
 - Open problems with reproducible diagnosis; never hide the absence of Unity/cloud.
 
-## Manifeste machine-readable (optionnel)
+## Machine-readable manifest (optional)
 
 To save **observed** results, use `assets/validation/evidence.example.json` and launch:
 

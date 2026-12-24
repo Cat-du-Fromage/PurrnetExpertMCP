@@ -1,38 +1,38 @@
-# PlayerIdentity, SyncLazyRef, order of events
+# PlayerIdentity, SyncLazyRef, and event ordering
 
 **Official sources**: `systems-and-modules/network-identity/playeridentity.md`, `systems-and-modules/network-modules/sync-types/synclazyref.md`, `systems-and-modules/network-manager/connection-and-player-events.md`.
 
-## Fast pick
+## Quick selection
 
-| Need | Priority | Attention |
+| Need | API | Caveat |
 | --- | --- | --- |
-| Find the representation of a `PlayerID` | `PlayerIdentity<T>.TryGetPlayer` | Authenticated player doesn't necessarily involve ready stage |
-| Find the local player | `PlayerIdentity<T>.TryGetLocal` | May not be available before local allocation |
-| List Players | `PlayerIdentity<T>.allPlayers` | Registry living; manage spamwn/dispawn/reconnect |
-| Identity reference between scenes | `SyncLazyRef<T>` | Reference resolved later, can become again `null` |
-| Predicted object reference | `PredictedObjectID` | Do not mix with classic `SyncLazyRef` |
+| Find a `PlayerID`'s representation | `PlayerIdentity<T>.TryGetPlayer(playerId, out var player)` | Authenticated player does not guarantee scene load is complete |
+| Find the local player | `PlayerIdentity<T>.TryGetLocal(out var player)` | Returns `false` until local `PlayerID` & player object exist |
+| Enumerate players | `PlayerIdentity<T>.allPlayers` (`IReadOnlyDictionary<PlayerID, T>`) | Live registry; handle spawn, despawn, pool reset, and reconnect |
+| Cross-scene identity reference | `SyncLazyRef<T>` (`where T : NetworkIdentity`) | Deferred resolution; can revert to `null` on despawn/unload |
+| Predicted object reference | `PredictedObjectID` / `PredictedComponentID` | Do not mix with classic `SyncLazyRef<T>` |
 
-## Targeted examples (API to check on the installed version)
+## Illustrative examples (not compiled in Unity; verify against installed version)
 
 ```csharp
-// On a class representing a player.
+// Class representing a player avatar.
 public class PlayerPawn : PlayerIdentity<PlayerPawn> { }
 
-// In server logic after resolving the PlayerID.
+// Server-side lookup after resolving PlayerID.
 if (PlayerPawn.TryGetPlayer(playerId, out var player))
 {
-    // Use player only in authorized logic. Verify permissions on the server.
+    // Validate permissions on the server before mutating gameplay state.
 }
 ```
 
 ```csharp
-// Dans une NetworkBehaviour/NetworkIdentity :
+// Inside a NetworkBehaviour / NetworkIdentity:
 private SyncLazyRef<NetworkIdentity> _target = new();
 
 protected override void OnSpawned(bool asServer)
 {
     _target.onChanged += OnTargetChanged;
-    if (asServer) _target.value = targetIdentity; // The target must already be spawned.
+    if (asServer) _target.value = targetIdentity; // Target must already be spawned.
 }
 
 protected override void OnDespawned(bool asServer)
@@ -42,18 +42,16 @@ protected override void OnDespawned(bool asServer)
 
 private void OnTargetChanged(NetworkIdentity oldValue, NetworkIdentity newValue)
 {
-    // A null value means the target is absent, its scene is unloaded or it has despawned.
+    // A null newValue means the target is absent, its scene unloaded, or it despawned.
 }
 ```
 
-These snippets illustrate signatures drawn from docs; they require defined fields and control in Unity. For `SyncLazyRef` the reference is carried by `GlobalNetworkID` (Scene + NetworkID). The **target must be spawed at the time of assignment**, even if the recipient can resolve it later. At the depawn/unload the solved value can become `null` again, and then resolve after return.
+`SyncLazyRef<T>` transmits a `GlobalNetworkID` (`SceneID` + `NetworkID`). The **target must already be spawned when assigned**, though recipients may resolve it later once its scene/object arrives. On despawn or scene unload, the resolved value becomes `null` again and re-resolves if it returns.
 
-## Sequence of events
+## Event sequence
 
-`onClientConnectionState=Connected` (transport) → authentication → `onPlayerJoined`/reception of `PlayerID` → presence in the scene → `onPlayerLoadedScene` → observations by identity. This is not an immutable global order of all callbacks, but ** distinct conditions**; `onPlayerJoinedScene` reports belonging, not the end of loading. Callbacks with `asServer` can appear twice in host. A subscription after the arrival of players must read `networkManager.players` because past events are not replayed.
+`onClientConnectionState == Connected` (transport) → authentication → `onPlayerJoined` / `onLocalPlayerReceivedID` → `onPlayerJoinedScene` (membership) → `onPlayerLoadedScene` (scene ready) → per-identity `OnObserverAdded`. These are **distinct conditions**, not a single synchronous tick. Callbacks with `asServer` fire twice on a listen host. Late subscribers must read `networkManager.players` because past join events are not replayed.
 
 ## Tests
 
-Client joins late, first joins then reconnects via cookie, scene loaded after attribution `PlayerID`, target in another unloaded scene, target unloading/reloading, owner transfer, host without double initialization.
-
-**status**: illustrative examples not compiled with Unity here.
+Late join, cookie reconnect, scene loaded after `PlayerID` assignment, target in an unloaded scene, target unload/reload, ownership transfer, and host without duplicate initialization.

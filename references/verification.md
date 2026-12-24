@@ -1,27 +1,27 @@
-# Levels of evidence, checklist and definition of "completed"
+# Evidence levels, checklist, and definition of "done"
 
-| Niveau | Authorized expression | Expected evidence |
+| Level | Permitted phrasing | Required evidence |
 | --- | --- | --- |
-| P0 | Assumption | Proposed code/symbol without verification |
-| P1 | Documented | Link to official doc with date and version if possible |
-| P2 | Verified code | Signature or file of the package installed / commit |
-| P3 | Successful compilation | Unity compiles scripts in the project (log or build output) |
-| P4 | Verified local behaviour | Scene with host + clone / multiple players, result observed |
-| P5 | Audited dedicated behaviour | Build server headless + two clients, logs and world status confirmed |
-| P6 | Verified deployment | Real hosting and same E2E tests (only if requested) |
+| P0 | Hypothesis | Unverified symbol or proposed design |
+| P1 | Documented | Link to official doc with date and version context |
+| P2 | Verified in source | Signature confirmed in installed package source or exact upstream commit |
+| P3 | Compiled | Unity compiles project scripts cleanly (Editor/build log) |
+| P4 | Locally verified | Host + clone / multi-client scene run with observed behavior |
+| P5 | Dedicated-server verified | Headless server build + 2 remote clients with confirmed logs and world state |
+| P6 | Deployment verified | Real hosted environment with end-to-end verification (when requested) |
 
-The `assets/unity/*.cs` of this pack are **P1/P2 partial**: based on documented examples, **no Unity** compilation test is done here. An agent must validate them in the project and adjust the signatures if necessary.
+The `assets/unity/*.cs` files in this repository are **P1/P2 educational examples** checked against PurrNet `v1.27.0` / PurrDiction `v1.6.0` source signatures, **not Unity-compiled here**. Validate and adapt them to the project's installed package revision.
 
-## Essential tests according to functionality
+## Essential verification dimensions
 
-- `host`: `OnSpawned` triggered once per role, no double event or double spawn.
-- `client owner`: Allowed RPC and synchronized data.
-- `client non-owner`: access correctly denied / read-only status if expected.
-- `dedicated`: The server creates its world without a local client.
-- `late join`: durable condition rebuilt; buffer RPC used only if appropriate.
-- `disconnect/reconnect`: no consistent leakage/duplication, ownership and scene.
-- `transport`: real ports and protocol, reconnection / latency / cut.
-- `security`: invalid requests or spam do not change the status without permission.
-- `build`: Asmdef, validated packages, codegen and target build.
+- **Host**: `OnSpawned(bool asServer)` handles both roles cleanly with no double logic or double spawns.
+- **Owner client**: permitted RPCs and owner-auth sync work as designed.
+- **Non-owner client**: unauthorized writes/RPCs are rejected; `ownerOnly` data does not leak.
+- **Dedicated server**: server initializes and runs world state with no local client.
+- **Late join**: durable state reconstructs cleanly; `bufferLast` RPCs used only where appropriate.
+- **Disconnect / reconnect / host migration**: no leaks or duplicates; cookies, ownership, scenes, and `ClientDisconnectInfo.wasKicked` behave as expected.
+- **Transport**: real ports, TLS/protocol, NAT/relay behavior, latency/loss, and reconnect.
+- **Security**: malformed/forged requests and spam fail server validation.
+- **Build**: `.asmdef`, package versions, ILPP codegen, stripping (`StripCodeMode` / `ClientOnlyBuilds`), and IL2CPP target build.
 
-Never turn an assertion of `evals/` into "evidence" if the test has not been performed.
+Never report assertions from `evals/` as runtime evidence unless those tests were actually executed.

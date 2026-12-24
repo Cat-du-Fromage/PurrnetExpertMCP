@@ -62,6 +62,8 @@ REQUIRED = [
     'references/anthropic-skill-authoring.md', 'scripts/audit_skill_authoring.py',
     'references/core/spawn-security-and-persistence.md', 'references/core/player-identity-and-lazy-refs.md',
     'references/core/visibility-priority.md', 'references/core/collider-rollback-classic.md',
+    'references/core/host-migration.md', 'references/core/reconnection-and-late-join.md',
+    'references/addons/purrbackend-services-workflow.md',
     'references/prediction/mirror-and-visibility.md', 'references/prediction/one-shot-input-and-events.md',
     'scripts/test_v09.py', 'evals/v0.9-hardcases.json', 'evals/V09_REAL_AGENT_PLAN.md',
     'evals/fixtures/v08/README.md','evals/fixtures/v08/HostOnlyWorld.cs.txt',
@@ -81,8 +83,8 @@ def main():
         content = (ROOT / 'SKILL.md').read_text(encoding='utf-8')
         if not re.search(r'\A---\s*\nname:\s*purrnet-expert\b', content):
             errors.append('Invalid SKILL frontmatter')
-        if not re.search(r'\nmetadata:\s*\n\s+version:\s*[\'"]?0\.9\.', content):
-            errors.append('Expected metadata.version v0.9')
+        if not re.search(r'\nmetadata:\s*\n\s+version:\s*[\'"]?\d+\.\d+\.\d+', content):
+            errors.append('Expected SemVer metadata.version in SKILL.md')
         for item in sorted(set(re.findall(r'(?:references|assets|scripts|evals)/[A-Za-z0-9_./-]+', content))):
             if not (ROOT / item.rstrip('.,:;)')).exists() and '/cache/' not in item:
                 errors.append(f'Broken internal reference {item}')
@@ -142,11 +144,15 @@ def main():
     except Exception as exc:
         errors.append(f'Anthropic authoring validation unavailable: {exc}')
     scripts = sorted((ROOT / 'scripts').glob('*.py'))
-    for path in scripts:
+    python_files = list(scripts)
+    for extra_dir in (ROOT / 'src' / 'purrnet_expert_mcp', ROOT / 'tests'):
+        if extra_dir.is_dir():
+            python_files.extend(sorted(extra_dir.glob('*.py')))
+    for path in python_files:
         try:
             ast.parse(path.read_text(encoding='utf-8'), filename=str(path))
         except (OSError, SyntaxError) as e:
-            errors.append(f'Invalid Python {path.name}: {e}')
+            errors.append(f'Invalid Python {path.relative_to(ROOT)}: {e}')
     cache = ROOT / 'references' / 'cache' / 'official-docs'
     if args.release and cache.exists():
         errors.append('Docs cache present: do not package original full documentation without explicit licence review')

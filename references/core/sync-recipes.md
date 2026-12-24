@@ -1,21 +1,23 @@
 # Sync Types Recipes: Choose, Implement, Validate
 
-**Sources** : [SyncVar](https://purrnet.dev/docs/systems-and-modules/network-modules/sync-types/syncvar), [ValidatedSyncVar](https://purrnet.dev/docs/systems-and-modules/network-modules/sync-types/validated-syncvar), [Owner Only](https://purrnet.dev/docs/systems-and-modules/network-modules/owner-only), [SyncInput](https://purrnet.dev/docs/systems-and-modules/network-modules/sync-types/syncinput), [SyncEvent](https://purrnet.dev/docs/systems-and-modules/network-modules/sync-types/syncevent), [Common Pitfalls](https://purrnet.dev/docs/systems-and-modules/network-modules/common-pitfalls). See also `core/sync-types.md` and `core/serialization-advanced.md`. The examples were not compiled in Unity. Verify signatures in the installed package.
+**Sources**: [SyncVar](https://purrnet.dev/docs/systems-and-modules/network-modules/sync-types/syncvar), [ValidatedSyncVar](https://purrnet.dev/docs/systems-and-modules/network-modules/sync-types/validated-syncvar), [Owner Only](https://purrnet.dev/docs/systems-and-modules/network-modules/owner-only), [SyncInput](https://purrnet.dev/docs/systems-and-modules/network-modules/sync-types/syncinput), [SyncEvent](https://purrnet.dev/docs/systems-and-modules/network-modules/sync-types/syncevent), [Common Pitfalls](https://purrnet.dev/docs/systems-and-modules/network-modules/common-pitfalls). See also `core/sync-types.md` and `core/serialization-advanced.md`. Examples are not compiled in Unity; verify signatures in the installed package.
 
-## 1. Decide on the object to be replicated
+## 1. Choose the replication type
 
-| Nature de l'information | First choice | Rejection/control |
-|---|---|---|
-| Health, score, persistent condition | `SyncVar<T>` | Update by the authority, snapshot for late join |
-| Table of objects/inventory | `SyncList<T>` or other sync collections | Serializable elements; never a **module list** `List<SyncVar<...>>` |
-| Immediate local change with server validation | `ValidatedSyncVar<T>` | Reject callback; actual server authority |
-| One-time event without condition to be kept | `SyncEvent<T>` | Do not replace last state for late join |
-| Continuous inputs to server logic | `SyncInput<T>` | Accepts network delay without client-side prediction |
-| Countdown | `SyncTimer` | Tick/reconciliation interval and authority |
-| Private value of the owner | `ownerOnly: true` on a module | Don't forget an already disclosed value |
-| Input and state to predict/rollback | PurrDiction `INPUT/STATE` | Do not put `SyncVar` in the predicted simulation |
+| Kind of data | First choice | Validation / constraint |
+| --- | --- | --- |
+| Health, score, persistent state | `SyncVar<T>` | Authority updates; initial snapshot for late join (`onChanged` / `onChangedWithOld`) |
+| Inventory / collection | `SyncList<T>`, `SyncDictionary<K,V>`, `SyncHashSet<T>`, `SyncArray<T>`, `SyncQueue<T>` | Serializable elements; never `List<SyncVar<T>>`; pass named `ownerOnly: true` on `SyncDictionary` (2nd arg is `useForceSend`!) |
+| Optimistic owner write + server approval | `ValidatedSyncVar<T>` | Multicast `serverValidation`, stale-ACK guard, `onValidationFail`, `onChanged(T, bool)` |
+| One-off event without persistent state | `SyncEvent` / `SyncEvent<T1..T5>` | Does not replay full history to late joiners |
+| Continuous input to server logic | `SyncInput<T>(default, hostPing)` (`unmanaged, IEquatable<T>`) | Accepts RTT latency (`onSentData`, `hostPing`); compare with PurrDiction |
+| Countdown | `SyncTimer` | `reconcileInterval`, `manualUpdate` + `Advance(float)`, `remaining` |
+| Large async bytes, files, or textures | `SyncBigData` (`maxKBPerSec = 15`), `SyncFile<T>` (`SyncRawFile`, `SyncSpriteFile`, `SyncTextureFile`), `SyncAsset<T>` (`SyncTextureAsset`) | Rate-limited, async readiness (`onSyncStatusChanged` / `onDataChanged`), size caps |
+| Reliable delta-encoded stream | `ReliableDeltaStream<T>(IStableHashable)` | Requires `where T : unmanaged, IEquatable<T>` |
+| Owner-private state | `ownerOnly: true` (or `public override bool ownerOnly => true;`) | Previous owner retains already-disclosed value on transfer |
+| Predicted rollback input/state | PurrDiction `INPUT` / `STATE` | Never use `SyncVar` inside predicted `Simulate` |
 
-## 2. Synchronized Health: Minimum example from documented APIs
+## 2. Synchronized Health: minimal documented sketch (not compiled in Unity)
 
 ```csharp
 using PurrNet;
@@ -25,39 +27,41 @@ public class ExampleHealth : NetworkBehaviour
 {
     private SyncVar<int> _health = new(100);
 
-    protected override void OnSpawned(bool asServer)
+    protected override void OnSpawned()
     {
         _health.onChanged += HealthChanged;
-        if (asServer) _health.value = 100;
+        if (isServer) _health.value = 100;
     }
 
-    private void HealthChanged(int newHealth)
+    protected override void OnDespawned()
     {
-        Debug.Log($"Health updated: {newHealth}");
+        _health.onChanged -= HealthChanged;
     }
+
+    private void HealthChanged(int newHealth) => Debug.Log($"Health updated: {newHealth}");
 }
 ```
 
-Do not copy this snippet as it is into a real system: provide a subscriber according to the available callback, limited public access, authenticated damage request, respawn conditions and host test (double callback `OnSpawned(bool)`). Damage should not **never** be accepted as a new value decreed by a client. Do not reset health to 100 if a polarized or reconnected object should keep its state: explicitly choose an initialization policy.
+Use parameterless `OnSpawned()` / `OnDespawned()` (or guard `asServer`) so listen hosts do not double-subscribe. Do not blindly reset health to `100` if a **pooled** or reconnected object must preserve prior state — choose an explicit reset policy.
 
-## 3. `ownerOnly`: example and privacy trap
+## 3. `ownerOnly`: example and privacy pitfall
 
 ```csharp
 private SyncList<int> _inventory = new(ownerOnly: true);
+private SyncDictionary<int, int> _wallet = new(ownerOnly: true); // named arg avoids useForceSend trap!
 private SyncVar<int> _gold = new(0, ownerOnly: true);
 ```
 
-The module is invisible to non-owners, even if the object is observed. **During a ownership transfer**, the previous owner retains his local copy of the last state. Do not transfer ownership on the assumption that the client's memory is erased; first purg the sensitive data or re-build the property model (a private identity per player), with a real transfer test. A value sent to the client can be copied even after cleaning; never transmit a secret that must not be discovered.
+Non-owners never receive updates even while observing the object. **On ownership transfer**, the previous owner retains its local copy of the last state — purge sensitive data first or give each player a dedicated private identity.
 
-## 4. ValidatedSyncVar: workflow to test
+## 4. `ValidatedSyncVar`: workflow to test
 
-- The owner client writes optimistically; the server authority checks with `serverValidation` and confirms or rejects; `onValidationFail` is owner-side.
-- A range validation is not business validation: purchases check money, stock, cooldown, transaction and owner in the server state.
-- Tester owner absent, transfer owner, old quick changes/ACK, latency and falsified client.
+- Owner writes optimistically (`onChanged(newValue, serverValidated: false)`); server runs all subscribed `serverValidation(oldValue, newValue)` handlers (multicast) and confirms or rejects (`onValidationFail(failedValue, authoritativeValue)` on owner; stale ACKs are ignored via internal packet IDs).
+- Enforce full business rules (currency, stock, cooldown, ownership) in server state, not just numeric ranges.
+- Test missing owner, ownership transfer, rapid edits/stale ACKs, latency, and malicious clients.
 
-## 5. Conditions of validity for each recipe
+## 5. Validity checklist
 
-1. Module declared **in a field/property of identity**, initialized before connection/spawn (`OnInitializeModules()` possible). It cannot be replaced after spawn, nor placed in a collection of modules.
-2. Compare `ownerAuth` (power to write) and `ownerOnly` (recipients), and Network Rules/Network Visibility.
-3. For an event, specify whether a late join should see an earlier state, otherwise use an extra durable Sync Type.
-4. Check serializer, observe, permissions, initial status, server-only, host, two clients, late join and reconnection.
+1. Declare modules as fields/properties of `NetworkIdentity`/`NetworkBehaviour`; initialize before spawn (`OnInitializeModules()`). Never reassign after spawn.
+2. Distinguish `ownerAuth` (write rights) from `ownerOnly` (recipients) and `NetworkRules`/`NetworkVisibility`.
+3. Test serializer, observers, permissions, host, dedicated server, 2 remote clients, late join, and reconnect.

@@ -1,12 +1,12 @@
-# Lag compensation and hit validation
+# Lag compensation and hit validation (PurrDiction)
 
-**Sources** `client-side-prediction/lag-compensation.md` (frontmatter >=1.4.0), `systems-and-modules/collider-rollback.md`, `client-side-prediction/security.md`.
+**Sources**: `client-side-prediction/lag-compensation.md` (`>= 1.4.0`), `systems-and-modules/collider-rollback.md`, `client-side-prediction/security.md`.
 
-- Two different paths: PurrNet classic can use `rollbackTick` of NetworkIdentity and RPC + `RollbackModule`, while PurrDiction >=1.4 provides `lagCompensationTick` **in `Simulate`** and `predictionManager.lagCompensation` (Raycast/CircleCast/etc.). Do not confuse the tick spaces.
-- Interesting targets must have `ColliderRollback`; the system records their history. The server uses its own history and bounds the offset requested via `Max Lag Compensation Seconds` (documented failure 0.15s in some versions).
-- The attack input contains the intention (`fire`), not a "I touched this enemy for 80 damage"; result from the predictable raycast + server validation in STATE. The input does not send `rollbackTick` for the modern PurrDiction path.
-- `Forward View Offsets` facilitates matching results on remote clients at additional bandwidth cost; choose according to gameplay.
-- Avoid the raycast making an audio/analytic effect on each replay; use filtered events/views.
+- Two distinct tick spaces: classic PurrNet uses `NetworkIdentity.rollbackTick` + `RollbackModule` inside RPCs, whereas PurrDiction `>= 1.4.0` provides **`lagCompensationTick`** inside `Simulate` (plus public helpers **`GetLagCompensationTick`** and **`GetLagCompensationRelayOffset`**) and **`predictionManager.lagCompensation`** (`PredictedLagCompensation`: 3D `Raycast`, `SphereCast`, `BoxCast`, `CapsuleCast`, `SphereOverlap`/`CheckSphere`, `BoxOverlap`/`CheckBox`, `CapsuleOverlap`/`CheckCapsule`, and 2D `Raycast`, `CircleCast`, `BoxCast`, `CapsuleCast`, overlaps/checks, plus `TryResolve`). Never mix the two tick spaces.
+- Targets must carry `ColliderRollback` so PurrNet records collider history (queries bend rays into historical local space without moving scene colliders). The server bounds client offset via `Max Lag Compensation Seconds` (default ~`0.15s` in docs), and `PredictionManager` Inspector defaults include **`_maxRelayLagCompensationSeconds = 1f`** and **`_relayViewCoverage = 0.99`**.
+- **Relayed target compensation (`v1.5.0`–`v1.6.0+`)**: clients display `ServerRelay` (and non-owner `PredictedIfOwned`) objects behind their local view using an adaptive relay clock. On the server, `predictionManager.lagCompensation` automatically rewinds relayed colliders further to match where the firing client saw them (handled internally via `internal TryGetRelayedLagCompensationTick`; inspect public `GetLagCompensationRelayOffset` if diagnosing offsets).
+- Send **shot intent** (`fire`, aim direction / `Quaternion?`) in `INPUT`, never client-claimed hit verdicts or a manual `rollbackTick`. Apply hit damage to `STATE` inside `Simulate`; trigger audio/VFX via `PredictedEvent` or verified views so replays do not duplicate effects.
+- `Forward View Offsets` can improve client/server hit alignment on remote targets at extra bandwidth cost.
 
 ## Tests
-High latency shooting on moving target, false offset, hidden target, despawn target before impact, modified client, 2D and 3D Hitscan, late join.
+High-RTT shot on moving predicted AND relayed (`ServerRelay`/`PredictedIfOwned`) targets, forged offset, hidden/culled target, target despawned before impact, 2D and 3D hitscan, and late join.

@@ -12,12 +12,24 @@ from pathlib import Path
 import re
 import sys
 
-METHOD = re.compile(r'\b(?:protected|private|public|internal)\s+(?:override\s+|virtual\s+|sealed\s+|static\s+|async\s+)*[\w<>?,\[\]\s]+?\b([A-Za-z_]\w*)\s*\([^;{}]*\)\s*\{', re.M)
+METHOD = re.compile(
+    r'(?:^|[\n;{}])[ \t]*(?:(?:protected|private|public|internal|override|virtual|sealed|static|async|new|unsafe|partial)\s+)*'
+    r'(?:void|[\w<>?,\[\].]+)\s+([A-Za-z_]\w*)\s*\([^;{}]*\)\s*(?:(\{)|(=>))',
+    re.M,
+)
+CONTROL_KEYWORDS = frozenset({'if', 'for', 'foreach', 'while', 'switch', 'catch', 'using', 'lock', 'fixed'})
+ENTRY_METHODS = frozenset({'Simulate', 'LateSimulate', 'StateSimulate', 'SimulationStart'})
+PREDICTED_BASES = (
+    'PredictedIdentity', 'DeterministicIdentity', 'PredictedModule', 'PredictedStateNode',
+    'PredictedStateMachine', 'PredictedTransform', 'PredictedRigidbody', 'PredictedRigidbody2D',
+    'PredictedProjectile3D', 'PredictedPhysicsCallbacks',
+)
 RULES = {
- 'Unity/frame time': r'\b(?:Time\.(?:deltaTime|fixedDeltaTime|time|frameCount|realtimeSinceStartup|unscaledDeltaTime)|DateTime\.(?:Now|UtcNow)|Environment\.TickCount|Stopwatch\.GetTimestamp)\b',
- 'Non-predicted RNG': r'\b(?:UnityEngine\.Random|Random\.(?:Range|value|insideUnitSphere)|System\.Random\s*\()',
- 'Classic Unity spawning': r'\b(?:Instantiate|Destroy|Object\.Instantiate|Object\.Destroy)\s*\(',
- 'Live input in replay': r'\b(?:Input\.(?:Get\w+|mouse\w+|touch\w+)|Keyboard\.current|Mouse\.current|Gamepad\.current|Touchscreen\.current)\b',
+ 'Unity/frame time': r'\b(?:Time\.(?:deltaTime|fixedDeltaTime|time|frameCount|realtimeSinceStartup|unscaledDeltaTime|unscaledTime|fixedTime|fixedUnscaledTime|timeAsDouble|unscaledTimeAsDouble|fixedTimeAsDouble|realtimeSinceStartupAsDouble|smoothDeltaTime|timeSinceLevelLoad)|DateTime\.(?:Now|UtcNow)|DateTimeOffset\.(?:Now|UtcNow)|Environment\.TickCount(?:64)?|Stopwatch\.GetTimestamp)\b',
+ 'Non-predicted RNG': r'\b(?:UnityEngine\.Random|Random\.(?:Range|value|insideUnitSphere|insideUnitCircle|onUnitSphere|rotation|rotationUniform|ColorHSV|InitState)|System\.Random\s*\(|Guid\.NewGuid\s*\()',
+ 'Classic Unity spawning': r'\b(?:Instantiate|Destroy|DestroyImmediate|Object\.Instantiate|Object\.Destroy|Object\.DestroyImmediate)\s*\(',
+ 'Live input in replay': r'\b(?:Input\.(?:Get\w+|mouse\w+|touch\w+)|(?:UnityEngine\.InputSystem\.)?(?:Keyboard|Mouse|Gamepad|Touchscreen)\.current)\b',
+ 'Catching-up frame branch in replay': r'\bisCatchingUpFrames\b',
  'Persistent/external side effect': r'\b(?:PlayerPrefs\.(?:Set\w+|Save)|Application\.OpenURL|File\.(?:Write\w*|Append\w*)|Directory\.CreateDirectory|HttpClient\.|UnityWebRequest\.|Analytics\.|Debug\.Log\w*\s*\()',
  'Visual-only changes': r'\b(?:Animator\.(?:SetTrigger|Play|CrossFade)|ParticleSystem\.(?:Play|Emit)|AudioSource\.(?:Play|PlayOneShot)|VFX\.Play)\s*\(',
  'Possible audio/particle playback (review receiver type)': r'\b\w+\.(?:Play|PlayOneShot|Emit|Stop)\s*\(',
@@ -60,25 +72,38 @@ def lexical_mask(src: str) -> str:
 
 def blocks(src):
     for m in METHOD.finditer(src):
-        start=m.end();depth=1;i=start
-        while i<len(src) and depth:
-            if src[i]=='{':depth+=1
-            elif src[i]=='}':depth-=1
-            i+=1
-        if depth==0:yield m.group(1),src[start:i-1],start
+        name = m.group(1)
+        if name in CONTROL_KEYWORDS:
+            continue
+        start = m.end()
+        if m.group(2) == '{':
+            depth = 1
+            i = start
+            while i < len(src) and depth:
+                if src[i] == '{':
+                    depth += 1
+                elif src[i] == '}':
+                    depth -= 1
+                i += 1
+            if depth == 0:
+                yield name, src[start:i - 1], start
+        else:
+            semi = src.find(';', start)
+            if semi != -1:
+                yield name, src[start:semi], start
 
 def inspect(path:Path):
     original=path.read_text(encoding='utf-8-sig',errors='replace')
-    if not any(word in original for word in ('PredictedIdentity','DeterministicIdentity','PredictedModule')):
-        return []
     src=lexical_mask(original)
+    if not any(word in src for word in PREDICTED_BASES):
+        return []
     typed=set(re.findall(r'\b(?:AudioSource|ParticleSystem|VisualEffect|VFXGraph)\s+(\w+)\s*(?:[;=,])',src))
     typed.update(re.findall(r'\b(\w+)\s*=\s*(?:GetComponent|GetComponentInChildren)\s*<\s*(?:AudioSource|ParticleSystem|VisualEffect)\s*>',src))
-    rpc_names=set(re.findall(r'\[(?:ServerRpc|ObserversRpc|TargetRpc)[^\]]*\]\s*(?:(?:public|private|protected|internal|static|async|override)\s+)*[\w<>?,\[\]]+\s+(\w+)\s*\(',src))
+    rpc_names=set(re.findall(r'\[(?:ServerRpc|ObserversRpc|TargetRpc)[^\]]*\]\s*(?:(?:public|private|protected|internal|static|async|override|new)\s+)*[\w<>?,\[\]]+\s+(\w+)\s*\(',src))
     bodies={};entries={}
     for method,body,start in blocks(src):
         bodies.setdefault(method,[]).append((body,start))
-        if method in ('Simulate','LateSimulate'):entries.setdefault(method,[]).append((body,start))
+        if method in ENTRY_METHODS:entries.setdefault(method,[]).append((body,start))
     problems=[]; seen=set()
     def follow(name,trail):
         if name in trail[:-1] or len(trail)>12:return
@@ -103,8 +128,12 @@ def inspect(path:Path):
                 if called in bodies and called not in trail:
                     follow(called,trail+(called,))
     for name in entries:follow(name,(name,))
-    if re.search(r'\bSyncVar\s*<',src):
-        problems.append((0,'file','Classic SyncVar alongside predicted source: inspect whether outside predicted simulation','SyncVar'))
+    for classic_sync in re.finditer(r'\b(SyncVar\s*<|SyncList\s*<|SyncDictionary\s*<|SyncHashSet\s*<|SyncTimer\b|SyncLazyRef\s*<)',src):
+        token=classic_sync.group(1).rstrip('<').strip()
+        issue=(0,'file',f'Classic {token} alongside predicted source: inspect whether outside predicted simulation',token)
+        if issue not in seen:
+            seen.add(issue)
+            problems.append(issue)
     return sorted(problems,key=lambda x:(x[0],x[1],x[2]))
 
 def main():

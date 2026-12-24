@@ -1,10 +1,10 @@
-# PurrDiction recipes without fake template compiled
+# PurrDiction recipes (educational shapes, not a compiled template)
 
-Do not deliver a single "universal" predicted controller copied from `PurrDocs/main`: its signatures and dependencies depend on the installed version. Read in this order:
-1. `references/prediction/best-practices.md` and `references/prediction/input-and-state.md`.
-2. `references/cache/official-docs/client-side-prediction/predicted-identities.md` and `input-handling.md`.
-3. The `PredictedIdentity<INPUT,STATE>` and `IPredictedData<T>` actually installed (source / compile).
-4. `references/prediction/hierarchy-and-parenting.md`, `physics-and-collisions.md`, then policy/lag compensation according to gameplay.
-5. Test host + two clients, rollback, late join, pool and jitter.
+Do not copy a single "universal" predicted controller blindly: exact signatures and dependencies vary across PurrDiction releases (`< 1.4.0`, `1.4.x`, `1.5.x`, `1.6.x+`). Follow this order:
+1. Read `references/prediction/best-practices.md` and `references/prediction/input-and-state.md`.
+2. Inspect `client-side-prediction/predicted-identities.md` and `input-handling.md` in PurrDocs.
+3. Verify installed `PredictedIdentity<INPUT, STATE>` and `IPredictedData<T>` signatures (and `Prebuilt/` samples) in `Packages/dev.purrnet.purrdiction/`.
+4. Apply `references/prediction/hierarchy-and-parenting.md`, `physics-and-collisions.md`, `prediction-policies.md`, and `lag-compensation.md` as needed.
+5. Test host + 2 remote clients, rollback, late join, pooling (`pooled`/`warmupCount`), and jitter/loss.
 
-This v0.4 **does not claim any compiled PurrDiction template**: providing an unverified source file allegedly compatible would be less secure than the documented recipe.
+`assets/unity/ExamplePredictedData.cs` illustrates `IPredictedData` input/state struct shapes only and is not Unity-compiled in this repository.

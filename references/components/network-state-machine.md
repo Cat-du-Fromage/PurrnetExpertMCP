@@ -1,14 +1,16 @@
-# Network State Machine vs Predicted State Machine
+# Classic StateMachine vs PredictedStateMachine
 
 Official: `plug-n-play-components/state-machine-auto-networked.md`, `client-side-prediction/predicted-state-machine/README.md`, `.../predicted-state-node.md`.
 
-## Classic
-- `PurrNet.StateMachine.StateNode` / `StateNode<T>` live under classic `NetworkStateMachine`. Nodes have `Enter(bool asServer)`, `Exit(bool asServer)`, `StateUpdate(bool asServer)`; controller can `machine.Next()`, `Previous()`, `SetState(specificState)`.
-- Inspector default is server auth, can be owner auth; confirm who may transition. Persistent phase state should replicate to late joiners.
-- Graph/controller scene configuration is mandatory; don't generate code while ignoring the Inspector state list.
+## Classic (`PurrNet.StateMachine.StateMachine`)
+- The classic component class is **`PurrNet.StateMachine.StateMachine`** (sealed `NetworkBehaviour` — there is no class named `NetworkStateMachine`), paired with `StateNode` / `StateNode<T>`.
+- `StateNode` virtual hooks: `Enter()`, `Enter(bool asServer)`, `StateUpdate()`, `StateUpdate(bool asServer)`, `Exit()`, `Exit(bool asServer)`, `CanEnter()`, `CanExit()`. `StateNode<T>` adds `Enter(T data)` and `Enter(T data, bool asServer)`.
+- Controller API on `StateMachine`: `Next([data,] force)`, `NextValid([data])`, `Previous([data,] force)`, `PreviousValid([data])`, `SetState(state[, data][, force])`, `IsCurrentState<T>([out T])`, `AddState`/`InsertState`/`RemoveState`/`RemoveStateAt`, `onStateChanged`, `currentStateNode`, `previousStateNode`.
+- Inspector defaults to server auth (`ownerAuth` optional); confirm who may trigger transitions and ensure persistent phase state replicates to late joiners. Configure the state list in the Inspector or via `AddState`.
 
-## Predicted
-- `PredictedStateNode` is a different prediction-timeline system. Transitions must survive rollback and replays; separate `StateSimulate`, state payload, presentation hooks such as `ViewEnter` / `ViewExit` (verify installed signatures).
-- Do not mix the classic machine as the sole authoritative source for a predicted character's simulated state.
+## Predicted (`PredictedStateMachine`)
+- `PredictedStateMachine` + `PredictedStateNode<T>` / `PredictedStateNode<TInput, T>` run on the PurrDiction rollback timeline.
+- Exact `PredictedStateNode` hooks: `Enter()`, `Exit()`, `StateSimulate(ref T state, float delta)` (or `StateSimulate(in TInput input, ref T state, float delta)`), `ViewEnter(bool isVerified)`, `ViewExit(bool isVerified)`, `StateUpdateView(T predictedState, T? validatedState)`.
+- Keep gameplay transitions replay-safe inside `StateSimulate`; keep audio, VFX, and UI side effects in `ViewEnter`/`ViewExit`/`StateUpdateView`. Do not use classic `StateMachine` as the authoritative source for predicted character simulation.
 
-Test: transition under packet loss, late join, rollback, state entry side effects (no duplicate sound), host/dedicated behavior.
+Test: transitions under packet loss, late join, rollback, state entry side effects (no duplicate sound), and host vs dedicated server behavior.

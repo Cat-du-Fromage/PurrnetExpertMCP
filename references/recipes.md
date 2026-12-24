@@ -1,79 +1,71 @@
-# Operational revenue — PurrNet Expert
+# Operational recipes — PurrNet Expert
 
-Purpose of each recipe: **result definition → inspection → implementation → verification**. Source paths are listed in `source-map.md`.
+Each recipe follows: **expected outcome → inspect → implement → verify**. Source URLs live in `source-map.md`.
 
 ## A. Implementing a multiplayer feature (inventory, health, loot, doors)
 
-**Definition of result:** two clients see the same status; invalid client entries do not modify the server; late join conforms to the need.
+**Outcome:** two remote clients observe consistent state; forged client requests cannot corrupt server state; late join matches current world state.
 
-1. Inspect the existing Unity component, owner / `NetworkIdentity`, network rules, transport and package version.
-2. Distinguish **intent** client → RPC to server, **validation/state** server-side, **sustainable replication** by `SyncVar` or adapted collection, and **cosmetic** via views/RPC.
-3. Check in the local code the `SyncVar<T>`, its initialization, the `RPC` and their permissions; check the serialization of payloads.
-4. Implement by isolating gameplay logic: the validation of distance, cooldown, inventory and settings is done on the server.
-5. Tester owner / non-owner, host, two clients, join and RPC poorly trained. An unauthorized client must be rejected.
+1. Inspect existing Unity scripts, `NetworkIdentity` / ownership, `NetworkRules`, transport, and installed package version.
+2. Separate **client intent** (`[ServerRpc]`), **server validation & authoritative state**, **durable replication** (`SyncVar` / Sync collections), and **cosmetic feedback** (views / `[ObserversRpc]`).
+3. Verify local signatures (`SyncVar<T>`, camelCase RPC params, payload serialization) in the installed package.
+4. Isolate server gameplay validation: verify range, cooldown, inventory, and permissions server-side.
+5. Test owner, non-owner, host, 2 remote clients, late join, and malformed/unauthorized RPC calls.
 
-**Classical failure:** Copy a Mirror pattern that partially compiles but bypasses Network Rules, or send arbitrary `GameObject` to RPC.
+**Common failure:** copying a Mirror pattern (`[Command]` / `NetworkServer.Spawn`) or passing an unspawned `GameObject` across scenes instead of `NetworkID` / `SyncLazyRef<T>`.
 
-## B. Debug RPC or SyncVar that "does not work"
+## B. Debugging an RPC or SyncVar that "doesn't work"
 
-**Result:** replicated cause, localized correction, same test scenario.
+**Outcome:** reproduced root cause, minimal fix, verified with the same test scenario.
 
-1. Raise the precise version, log calling side and receiver side, spam object, owner, transport, and rules.
-2. Search in `references/troubleshooting.md`; if historical, check the context/version of the fix.
-3. For RPC: check client/server sense, permissions, attribute, payload serializable, object spawned, observers, and host/dedicated.
-4. For SyncVar: check writing authority, initialized module, observation, read vs modification and late join.
-5. Change only one cause at a time; test before/after with journal/visual counter.
+1. Record exact PurrNet version, caller/receiver logs, spawn state, owner, transport, and `NetworkRules`.
+2. Check `references/troubleshooting.md`; for historical incidents, verify the fix version against the installed package.
+3. For RPCs: verify direction, camelCase attribute parameters (`requireOwnership`, `requireServer`, `runLocally`), payload serialization, object spawned state, observer membership, and host vs dedicated server behavior.
+4. For SyncVars: verify write authority, module initialization (`OnInitializeModules`), observer membership, value mutation, and late join.
+5. Change one variable at a time and verify before/after with observable logs or counters.
 
-## C. Convertir un code solo en multijoueur
+## C. Converting single-player code to multiplayer
 
-**Result:** gameplay separated in intent, authoritative logic, observable and rendered state.
+**Outcome:** cleanly separated intent, authoritative logic, replicated durable state, and local-only presentation.
 
-1. Identify what needs to be shared and what remains local (input, camera, UI, VFX non-critical).
-2. Preserving existing gameplay APIs where possible; isolating network input points.
-3. Avoid synchronizing the status at each frame if an event or SyncType is enough.
-4. Test non-owner clients, desynchronization, scene change and reconnection.
+1. Identify shared authoritative state vs local-only concerns (input, camera, HUD, non-critical VFX).
+2. Preserve gameplay API boundaries where practical and isolate network entry points.
+3. Avoid per-frame state sync when a built-in component (`NetworkTransform`, `NetworkRigidbody`, `NetworkAnimator`, `StateMachine`) or Sync Type suffices.
+4. Test non-owner clients, desync cases, scene transitions, and reconnects.
 
-## D. Switching from a host to a dedicated server
+## D. Moving from listen host to dedicated server
 
-**Result:** a headless process creates the world without a local client; two clients play; server shut down.
+**Outcome:** a headless server creates and runs the world with no local client; two remote clients play; server shuts down cleanly.
 
-1. Inspect start flags, transport, port, `isHost`, client-only scripts, `[ObserversRpc]` world creation.
-2. Correct host dependencies (`isServer`, `OnSpawned(asServer)`, `runLocally` targeted) by respecting the PurrNet version.
-3. Test **local first**, headless server + 2 clients; then transport/infra; then matchmaking, separately.
-4. Do not confuse internal listening port with external port of a hoster.
+1. Inspect `StartFlags`, transport, ports, `isHost` assumptions, client-only scripts (`NetworkServerToggle`), and `[ObserversRpc]` calls that mistakenly mutate server state.
+2. Separate server logic (`if (asServer)`, `isServer`, intentional `runLocally: true`), consider Project Settings → **Client Only Builds** (`PURRNET_CLIENT_ONLY_BUILDS` / `[StripInClientOnlyBuild]`) if dedicated-only.
+3. Test **locally first** (headless server + 2 clients), then transport/infra, then matchmaking.
+4. Keep internal bind port distinct from any hosting provider's external mapped port (note `v1.27.0` stripped built-in Edgegap auto-setup from `UDPTransport`/`WebTransport`).
 
-Read `dedicated-server.md`. For Edgegap, load `edgegap-purrnet` when installed.
+Read `dedicated-server.md`. For Edgegap deployment, load `edgegap-purrnet` when installed.
 
-## E. PurrDiction and movement
+## E. PurrDiction and client-side prediction
 
-**Result:** local reactive commands, coherent server status, interpolated visuals, rollback without side effects.
+**Outcome:** responsive local controls, authoritative server state, smooth interpolated views, and replay-safe rollbacks.
 
-1. Confirm that **PurrDiction is installed** and raise its version; it is an addon, not necessarily included with the heart PurrNet.
-2. Read `PurrDocs/client-side-prediction/overview.md`, `input-handling.md`, `state-handling.md`, `flow.md` and local signatures.
-3. Separate input/simulate/state/views. Non-deterministic and audio/particle effects should not be triggered uncontrolledly in a replayed simulation.
-4. Test in simulated latency, remote client, join; compare the position server and render.
+1. Confirm **PurrDiction (`dev.purrnet.purrdiction`) is installed** and record its exact version.
+2. Read `references/purrdiction-best-practices.md` (BP-01..BP-10), `purrdiction-architecture.md`, and installed C# signatures.
+3. Separate `INPUT`, `STATE`, deterministic `Simulate`, Unity bridges (`GetUnityState`/`SetUnityState`), and views (`UpdateView`/`LateUpdateView`/`PredictedEvent`).
+4. Test under simulated latency/loss with 2 remote clients and late join; compare server verified state vs client view.
 
-## F. Migrant from Mirror, NGO or FishNet
+## F. Migrating from Mirror, NGO, or FishNet
 
-**Result:** feature migrated with *same functional rules*, and not a mechanical translation of names.
+**Outcome:** feature migrated with equivalent authority and gameplay rules, not mechanical renaming.
 
-1. Identify commands/RPC/network variables/lifecycle/ownership/spawning of the old netcode.
-2. Map to PurrNet mechanisms **by searching for local signatures**, page `getting-started/converting-to-purrnet/` of the official documentation.
-3. Convert a vertical slice then compile; remove old packages only once their use is eliminated.
-4. Test authority, network, serialization and late join; check that specific transport uses remain compatible.
+1. Map commands/RPCs, network variables, lifecycle hooks, ownership, and spawning to PurrNet equivalents (note `PurrNet/PurrNet-Conversion-Tool` supports FishNet out of the box).
+2. Confirm exact PurrNet signatures in installed source and `getting-started/converting-to-purrnet/`.
+3. Migrate one vertical slice, compile, then remove legacy netcode packages once unused.
+4. Test authority, serialization, transports, and late join.
 
-## Hand-off model
+## Hand-off template
 
-- Accurate environment and level of evidence.
-- Files modified and reasons.
-- Scene/prefab/NetworkManager/Network Rules to configure.
-- Tests performed: order and result. Tests still to be carried out: precise step + expected success.
-- Source URL/revision, unverified areas and security choice.
-
-## Imperative recipe: gameplay PurrDiction (v0.3)
-
-1. Detect PurrDiction exact via `inspect_project.py`; if absent, do not invent types as if they were installed.
-2. Read the 10 BP (`purrdiction-best-practices.md`) and documentation `best-practices.md`, `input-handling.md`, `state-handling.md`, `flow.md`, `security.md` and the feature page.
-3. Write an INPUT table (intentions), STATE (everything that affects future ticks), deterministic simulation, Unity bridges, view, one-shot events, ownership and policy.
-4. Check `PredictedModule` vs `NetworkModule`, predicted hierarchy and IDs; if `NetworkIdentity` coexists, use the versioned rule >=1.4.0 or the historical alternative.
-5. Set up `purrdiction-test-matrix.md` tests, linter advisory and compilation/network if possible. Deliver BP-01 grid..BP-10 with OK/N/A/Unverified.
+- Exact environment, package versions, and evidence level (`P0`–`P6`).
+- Modified files and rationale.
+- Required scene/prefab/`NetworkManager`/`NetworkRules` Inspector setup.
+- Completed tests (steps + observed results) and remaining unverified tests.
+- Source URLs/commits, caveats, and security decisions.

@@ -14,7 +14,7 @@ from mcp.client.stdio import StdioServerParameters, stdio_client
 from purrnet_common import SOURCE_URL
 from purrnet_expert_mcp.api_lookup import lookup_installed
 from purrnet_expert_mcp.indexer import CacheError, build, database, diagnose
-from purrnet_expert_mcp.project import CORE, PREDICTION, inspect_project
+from purrnet_expert_mcp.project import CORE, PACKAGE_RESOLUTION, PREDICTION, inspect_project
 from purrnet_expert_mcp.search import lookup_document, search_docs
 
 COMMIT = "a" * 40
@@ -35,7 +35,15 @@ Legacy mirroring uses PredictedIdentitySpawner.
 Observe visible objects after spawn.
 """
 SOURCE = """namespace PurrNet;
+public enum Channel {
+    ReliableOrdered = 0,
+    Unreliable = 1,
+}
 public class NetworkManager {
+    public NetworkManager() { }
+    public NetworkManager(int port) { }
+    public int maxPlayers;
+    public const int DefaultPort = 5000;
     public void StartClient() { }
     [System.Obsolete("Use the other overload")]
     public void StartClient(string address) { }
@@ -43,6 +51,13 @@ public class NetworkManager {
     public string Example => "MissingMethod()";
     public event System.Action Ready;
     public int Count { get; private set; }
+    public int LongProperty {
+        get {
+            // """ + ("x" * 1300) + """
+            return maxPlayers;
+        }
+        private set { maxPlayers = value; }
+    }
 #if EXTRA_API
     public void ConditionalCall() { }
 #endif
@@ -105,7 +120,7 @@ class MCPTests(unittest.TestCase):
         self.assertEqual(result["status"], "declarations_found")
         rows = result["results"]
         self.assertEqual({row["signature"] for row in rows}, {"public void StartClient()", "public void StartClient(string address)"})
-        self.assertEqual([row["line_start"] for row in rows], [3, 5])
+        self.assertEqual([row["line_start"] for row in rows], [11, 13])
         self.assertEqual([row["obsolete_attribute"] for row in rows], [False, True])
         self.assertEqual(rows[0]["namespace"], "PurrNet")
         self.assertEqual(rows[0]["package_version"], "1.25.0")
@@ -116,6 +131,163 @@ class MCPTests(unittest.TestCase):
         conditional = lookup_installed("NetworkManager.ConditionalCall", context)
         self.assertEqual(conditional["status"], "signature_unverified")
         self.assertIsNone(conditional["results"][0]["signature"])
+
+    def test_constructors_fields_constants_enums_and_long_properties(self):
+        context = inspect_project(self.project)
+        ctors = lookup_installed("NetworkManager.NetworkManager", context)
+        self.assertEqual(ctors["status"], "declarations_found")
+        self.assertEqual({r["signature"] for r in ctors["results"]}, {"public NetworkManager()", "public NetworkManager(int port)"})
+        self.assertTrue(all(r["kind"] == "constructor" for r in ctors["results"]))
+
+        field = lookup_installed("NetworkManager.maxPlayers", context)
+        self.assertEqual(field["status"], "declarations_found")
+        self.assertEqual(field["results"][0]["kind"], "field")
+
+        const = lookup_installed("NetworkManager.DefaultPort", context)
+        self.assertEqual(const["status"], "declarations_found")
+        self.assertEqual(const["results"][0]["kind"], "field")
+
+        enum_member = lookup_installed("PurrNet.Channel.ReliableOrdered", context)
+        self.assertEqual(enum_member["status"], "declarations_found")
+        self.assertEqual(enum_member["results"][0]["kind"], "enum_member")
+
+        long_prop = lookup_installed("NetworkManager.LongProperty", context)
+        self.assertEqual(long_prop["status"], "declarations_found")
+        self.assertEqual(long_prop["results"][0]["signature"], "public int LongProperty { get; private set; }")
+
+    def test_residual_package_cache_without_activation_is_ignored(self):
+        self.prepare_docs()
+        write(self.project, "Packages/manifest.json", {"dependencies": {}})
+        write(self.project, "Packages/packages-lock.json", {"dependencies": {}})
+        write(self.project, f"Library/PackageCache/{PREDICTION}@stale123/package.json", {"name": PREDICTION, "version": "1.4.0"})
+        context = inspect_project(self.project)
+        self.assertIsNone(context["purrdiction"]["version"])
+        self.assertEqual(context["purrdiction"]["csharp_source_roots"], [])
+        self.assertTrue(any("residual Library/PackageCache" in w for w in context["warnings"]))
+        self.assertEqual(lookup_document(self.docs, f"{PAGE}:5", context)["status"], "unknown")
+
+    def test_unity_resolution_supports_branch_git_cache_with_unverified_revision(self):
+        fingerprint = "e" * 40
+        relative = f"Library/PackageCache/{PREDICTION}@{fingerprint[:12]}"
+        (self.project / self.prediction).rename(self.project / relative)
+        locator = "https://github.com/PurrNet/PurrDiction.git?path=/Assets/PurrDiction#release"
+        write(self.project, "Packages/manifest.json", {"dependencies": {PREDICTION: locator}})
+        write(self.project, "Packages/packages-lock.json", {
+            "dependencies": {PREDICTION: {"version": locator, "source": "git", "hash": REVISION}},
+        })
+        record = {"name": PREDICTION, "source": "git", "version": "1.3.7",
+                  "resolvedPath": str(self.project / relative), "fingerprint": fingerprint}
+        write(self.project, PACKAGE_RESOLUTION, {"outputs": {f"{PREDICTION}@{locator}": record}})
+        context = inspect_project(self.project)
+        package = context["purrdiction"]
+        self.assertEqual(package["csharp_source_roots"], [relative])
+        self.assertEqual(package["version"], "1.3.7")
+        self.assertIsNone(package["active_source_revision"])
+        self.assertTrue(any("branch/tag ref" in w for w in context["warnings"]))
+
+    def test_registry_cache_disambiguated_by_manifest_without_lockfile(self):
+        (self.project / "Packages/packages-lock.json").unlink()
+        context = inspect_project(self.project)
+        self.assertEqual(context["purrnet"]["version"], "1.25.0")
+        self.assertEqual(context["purrnet"]["csharp_source_roots"], [f"Library/PackageCache/{CORE}@current"])
+
+    def test_verified_addon_package_ids(self):
+        for folder in ("PurrVoice", "PurrServices", "PurrUI", "HostMigration", "Essentials"):
+            (self.project / "Assets" / folder).mkdir(parents=True)
+        context = inspect_project(self.project)
+        ids = {pkg["package"] for pkg in context["associated_packages"]}
+        self.assertTrue({
+            "dev.purrnet.voice", "dev.purrnet.services", "dev.purrnet.ui",
+            "dev.purrnet.host-migration", "dev.purrnet.essentials",
+        }.issubset(ids))
+
+    def test_search_and_tier_marketing_demotion_cheetah_isolation_and_frontmatter(self):
+        pages = {
+            PAGE: MARKDOWN,
+            "client-side-prediction/lag-compensation.md": "---\nversion: \">=1.4.0\"\n---\n\n# Lag Compensation\n\nRewind hitboxes.\n",
+            "getting-started/converting-to-purrnet/converting-from-mirror.md": "# Converting from Mirror\n\nMirror migration guide for NetworkBehaviour.\n",
+            "readme/for-studios.md": "# For Studios\n\nMirror migration support for enterprise studios.\n",
+            "cheetah/multiplayer/consensus.md": "# Cheetah Consensus\n\nCheetah consensus engine.\n",
+        }
+        entries = []
+        for rel, text in pages.items():
+            src = write(self.docs, rel, text)
+            entries.append({"path": rel, "sha256": hashlib.sha256(src.read_bytes()).hexdigest()})
+        write(self.docs.parent, "docs-index.json", {"source_repository": SOURCE_URL, "git_commit": COMMIT, "files": entries})
+        build(self.docs)
+
+        # Marketing page demoted below technical Mirror conversion doc
+        mirror = search_docs(self.docs, "Mirror migration", "all", 5, None)["results"]
+        self.assertEqual(mirror[0]["path"], "getting-started/converting-to-purrnet/converting-from-mirror.md")
+
+        # Cheetah excluded from default product="all", returned on product="cheetah"
+        self.assertEqual(search_docs(self.docs, "Cheetah consensus", "all", 5, None)["results"], [])
+        cheetah = search_docs(self.docs, "Cheetah consensus", "cheetah", 5, None)["results"]
+        self.assertEqual(len(cheetah), 1)
+        self.assertEqual(cheetah[0]["product"], "cheetah")
+
+        # Frontmatter line :1 and {% version %} marker line :4 / :8 resolve cleanly
+        context = inspect_project(self.project)
+        self.assertEqual(lookup_document(self.docs, "client-side-prediction/lag-compensation.md:1", context)["status"], "verified_incompatible")
+        self.assertEqual(lookup_document(self.docs, f"{PAGE}:4", context)["status"], "verified_incompatible")
+        self.assertEqual(lookup_document(self.docs, f"{PAGE}:8", context)["status"], "verified_compatible")
+
+    def test_search_comparison_demotes_conversion_and_splits_camelcase_symbols(self):
+        pages = {
+            "systems-and-modules/network-modules/sync-types/syncvar.md": "# SyncVar\n\nSynchronize stateful values with SyncVar.\n",
+            "systems-and-modules/remote-procedure-call-rpc/README.md": "# Remote Procedure Calls (RPC)\n\nCall RPC methods on server or observers.\n",
+            "systems-and-modules/broadcast.md": "# Broadcasts\n\nSend stateless Broadcast messages without a NetworkIdentity.\n",
+            "getting-started/converting-to-purrnet/converting-from-mirror.md": "# Converting from Mirror\n\nMirror SyncVar RPC Broadcast migration guide.\n",
+            "systems-and-modules/host-migration/events-and-state.md": "# Events & state\n\nHandle host migration player reconnect and rejoin events.\n",
+            "systems-and-modules/network-manager/connection-and-player-events.md": "# Connection & Player Events\n\nPlayer disconnect and cookie reconnection handling.\n",
+            "client-side-prediction/predicted-visibility.md": "# Predicted Visibility\n\nUse HideFrom and ShowTo for visibility.\n",
+            "systems-and-modules/bots.md": "# Bots\n\nSpawn fake network player bots.\n",
+        }
+        entries = []
+        for rel, text in pages.items():
+            src = write(self.docs, rel, text)
+            entries.append({"path": rel, "sha256": hashlib.sha256(src.read_bytes()).hexdigest()})
+        write(self.docs.parent, "docs-index.json", {"source_repository": SOURCE_URL, "git_commit": COMMIT, "files": entries})
+        build(self.docs)
+
+        # Comparison query ranks canonical technical pages before converting-from-mirror
+        comp = [r["path"] for r in search_docs(self.docs, "SyncVar vs RPC vs Broadcast", "all", 5, None)["results"]]
+        self.assertEqual(comp[:3], [
+            "systems-and-modules/network-modules/sync-types/syncvar.md",
+            "systems-and-modules/remote-procedure-call-rpc/README.md",
+            "systems-and-modules/broadcast.md",
+        ])
+
+        # French reconnection query hits reconnect/disconnect/host-migration docs
+        fr = [r["path"] for r in search_docs(self.docs, "reconnexion joueur après déconnexion", "all", 5, None)["results"]]
+        self.assertTrue(
+            any(p in fr for p in (
+                "systems-and-modules/host-migration/events-and-state.md",
+                "systems-and-modules/network-manager/connection-and-player-events.md",
+            )),
+            fr,
+        )
+
+        # CamelCase symbol alias/split fallback finds host-migration events even when literal symbol isn't indexed
+        sym = [r["path"] for r in search_docs(self.docs, "IsAwaitingMigrationRejoin", "all", 5, None)["results"]]
+        self.assertIn("systems-and-modules/host-migration/events-and-state.md", sym)
+        acq = [r["path"] for r in search_docs(self.docs, "AcquireVisibility", "all", 5, None)["results"]]
+        self.assertIn("client-side-prediction/predicted-visibility.md", acq)
+        bot = [r["path"] for r in search_docs(self.docs, "CreateBot", "all", 5, None)["results"]]
+        self.assertIn("systems-and-modules/bots.md", bot)
+
+        # French sync-mechanism decision query ranks technical sync/RPC/broadcast docs ahead of conversion pages
+        fr_sync = [r["path"] for r in search_docs(self.docs, "choisir comment synchroniser un message", "all", 5, None)["results"]]
+        self.assertTrue(fr_sync, fr_sync)
+        self.assertFalse(fr_sync[0].startswith("getting-started/converting-to-purrnet/"), fr_sync)
+        self.assertTrue(
+            any(p in fr_sync[:3] for p in (
+                "systems-and-modules/network-modules/sync-types/syncvar.md",
+                "systems-and-modules/remote-procedure-call-rpc/README.md",
+                "systems-and-modules/broadcast.md",
+            )),
+            fr_sync,
+        )
 
     def test_missing_api_and_wrong_declaring_type(self):
         context = inspect_project(self.project)
@@ -168,6 +340,32 @@ class MCPTests(unittest.TestCase):
         self.assertEqual(package["lock_revision"], REVISION)
         self.assertIsNone(package["version"])
         self.assertFalse(package["csharp_source_roots"])
+
+    def test_unity_resolution_selects_content_addressed_git_cache(self):
+        fingerprint = "c" * 40
+        relative = f"Library/PackageCache/{PREDICTION}@{fingerprint[:12]}"
+        (self.project / self.prediction).rename(self.project / relative)
+        write(self.project, f"Library/PackageCache/{PREDICTION}@{'d' * 12}/package.json",
+              {"name": PREDICTION, "version": "1.3.7"})
+        locator = f"https://example.test/pkg#{REVISION}"
+        write(self.project, "Packages/manifest.json", {"dependencies": {PREDICTION: locator}})
+        record = {"name": PREDICTION, "source": "git", "version": "1.3.7",
+                  "resolvedPath": str(self.project / relative), "fingerprint": fingerprint}
+        write(self.project, PACKAGE_RESOLUTION, {"outputs": {f"{PREDICTION}@{locator}": record}})
+        lock = {"version": locator, "source": "git", "hash": REVISION}
+        write(self.project, "Packages/packages-lock.json", {"dependencies": {PREDICTION: lock}})
+
+        context = inspect_project(self.project)
+        package = context["purrdiction"]
+        self.assertEqual(package["csharp_source_roots"], [relative])
+        self.assertEqual(package["version"], "1.3.7")
+        result = lookup_installed("PredictedIdentity", context)
+        self.assertEqual(result["status"], "declarations_found")
+        self.assertEqual(result["results"][0]["package_revision"], REVISION)
+
+        lock["hash"] = "a" * 40
+        write(self.project, "Packages/packages-lock.json", {"dependencies": {PREDICTION: lock}})
+        self.assertEqual(inspect_project(self.project)["purrdiction"]["csharp_source_roots"], [])
 
     def test_git_cache_alone_does_not_resolve_floating_lock(self):
         write(self.project, "Packages/packages-lock.json", {

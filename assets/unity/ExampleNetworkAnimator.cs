@@ -12,7 +12,7 @@ public class ExampleNetworkAnimator : MonoBehaviour
     {
         if (networkAnimator == null)
         {
-            Debug.LogError("Assign NetworkAnimator on the same object as Animator.");
+            Debug.LogError("Assign a NetworkAnimator with its target Animator configured (Inspector or SetAnimator).");
             return;
         }
         networkAnimator.SetTrigger("Punch");

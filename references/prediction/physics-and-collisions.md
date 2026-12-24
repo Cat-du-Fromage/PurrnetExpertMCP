@@ -1,13 +1,17 @@
-# Predicted physics, collisions, projectiles
+# Predicted physics, collisions, and projectiles
 
-**Sources** `client-side-prediction/built-in-components/predicted-transform.md`, `predicted-rigidbody-2d-and-3d.md`, `predicted-physics-callbacks.md`, `predicted-projectile-3d.md`, `predicted-parent.md`, `client-side-prediction/lag-compensation.md`.
+**Sources**: `client-side-prediction/built-in-components/predicted-transform.md`, `predicted-rigidbody-2d-and-3d.md`, `predicted-physics-callbacks.md`, `predicted-projectile-3d.md`, `predicted-parent.md`, `client-side-prediction/lag-compensation.md`.
 
-- Use `PredictedTransform` for installation, `PredictedRigidbody` or `PredictedRigidbody2D` for physics; do not add `NetworkTransform` that would write the same state and cause a struggle between systems.
-- `PredictedPhysicsCallbacks` provides rollback-aware collisions/triggers, including CharacterController/Cinetics Colliders **without** `PredictedRigidbody`; activate the Prediction Manager's Physics providers compatible with the project.
-- From documented versions >=1.4, use `onPredictedCollisionEnter/Exit/Stay` and `onPredictedTriggerEnter/Exit/Stay`, with stable `otherId` payloads; historical GameObject-only events are obsolete and may miss exits triggered by deletion.
-- Do not keep a contact/collision temporary list out of callback. Physics callbacks can be replayed: gameplay in STATE, visual physical/physical effects filtered in view/verified events.
-- `PredictedProjectile3D` requires `PredictedTransform`, not a Rigidbody/Collider; its casts, gravity, event mask and collision layers have cost and constraints; `AddImpulse` since simulation only. Do not even assume API in old version.
-- For hitscan see `lag-compensation.md`: use server history with `lagCompensationTick` instead of accepting client hits.
+- Use `PredictedTransform` for rollback transforms and `PredictedRigidbody` / `PredictedRigidbody2D` for rollback physics; never stack classic `NetworkTransform` or `NetworkRigidbody` on the same Transform.
+- **Physics scene & `ServerRelay` traps**:
+  - PurrDiction sets **`Physics.simulationMode = SimulationMode.Script` globally**; always query your scene's physics via **`gameObject.scene.GetPhysicsScene()`** (especially with additive `LocalPhysicsMode` scenes).
+  - **Raw Unity `Rigidbody` without `PredictedRigidbody` bypasses `ServerRelay` kinematic guards** — wrap every simulated rigidbody in `PredictedRigidbody` / `PredictedRigidbody2D`.
+  - For `CharacterController`, do **not** trust `CharacterController.isGrounded` across rollbacks — perform explicit **`SphereCast`** ground checks against the scene physics scene.
+- **`PredictedTransform` & `PredictedRigidbody` Inspector options**: configure `FloatAccuracy`, **`Unparent Graphics`** (decouples interpolated visuals cleanly), and **`Character Controller Patch`** when using `CharacterController`.
+- **Event Mask vs `PredictedPhysicsCallbacks`**: `PredictedRigidbody` / `PredictedRigidbody2D` only record collision/trigger callbacks enabled in their **Event Mask**; attach **`PredictedPhysicsCallbacks`** for rollback-aware collisions/triggers/controller hits on `CharacterController` or kinematic colliders without `PredictedRigidbody`. Prefer `onPredictedCollision*` / `onPredictedTrigger*` (`>= 1.4.0`, carrying stable `otherId`) over legacy GameObject-only events, which can miss exits on deletion.
+- Never retain contact collections past callback scope. Put gameplay mutations in `STATE` and filter SFX/VFX via `PredictedEvent` or verified views.
+- `PredictedProjectile3D` requires `PredictedTransform` (no Rigidbody/Collider), supports `SoftCorrection`, exposes `gravity`, `radius`, `isTrigger`, `AddImpulse(Vector3)` (simulation-only), and predicted collision/trigger events. See `Prebuilt/` (`RigidbodyJump`, `RigidbodyKnockback`, `RigidbodyShooter`, `TopDownMovement_RB`, `TopDownMovement_CC`) for reference implementations.
+- **Version fixes**: `>= 1.5.0-beta.18` preserves one-way `PlatformEffector2D` pass-through across 2D rollbacks; `v1.5.0` stops relayed `Rigidbody2D` bodies from running ahead; `v1.6.1-beta.2` fixes `PredictedRigidbody` velocity stacking on Unity `6000.3.29+`; `v1.6.1-beta.5` fixes `PredictedRigidbody2D`/first-state bit accuracy; `v1.6.1-beta.6` fixes non-`FullPrediction` jitter; `v1.7.0-beta.2` logs why `hierarchy.Create` rejects prefabs lacking `PredictedIdentity`; `v1.7.0-beta.3` fixes `RigidbodyJump`/`PredictedProjectile3D` scene physics queries.
 
-## Test
-Two clients with different speeds, low/high tick, 2D/3D depending on project, touch/exit during delete, collisions during resim, fast projectile, teleports and pool.
+## Tests
+2 remote clients at mismatched FPS, additive `LocalPhysicsMode` scenes, `SphereCast` ground check, trigger exit on deletion, collisions during resimulation, fast projectiles, teleports (`ResetInterpolation`), and pool reuse.

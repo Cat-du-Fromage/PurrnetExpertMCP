@@ -1,68 +1,47 @@
-# Audit et rapport de livraison — PurrNet Expert v0.9.0
+# Quality & Delivery Report — PurrNet Expert
 
-## Périmètre et sources (13 novembre 2026)
+## Scope and Sources
 
-- Documentation officielle : https://purrnet.dev/docs, dépôt `PurrNet/PurrDocs` branche `main`, arbre Git consulté `5b146a3bd382ffda7d214af912b106d131301c0c` : **217 pages Markdown** répertoriées. Relecture ciblée des pages cruciales (Best Practices PurrDiction, Input, State, mirroring, visibilité, client spawning, DDOL, PlayerIdentity, SyncLazyRef, ColliderRollback, Network Rules, RPC, etc.). **Ce n'est pas une relecture humaine mot à mot des 217 pages.**
-- Bonnes pratiques Anthropic de construction d'une skill : https://platform.claude.com/docs/fr/agents-and-tools/agent-skills/best-practices : description action + conditions à la troisième personne, frontmatter, moins de 500 lignes, références directes, divulgation progressive, workflows, feedback loops, vrais essais d'agent.
-- Référence structurelle conservée : `edgegap-purrnet`, cf. `references/edgegap-comparison.md` ; ne pas copier ni installer des composants cloud sans demande.
-- Priorité des sources **pour le code généré** : package effectivement installé dans Unity > sources officielles versionnées > docs officielles compatibles > exemples illustratifs > Discord historique.
+- **2026-12-24 refresh**: Official documentation synced from `PurrNet/PurrDocs` `main` at commit `901e08bfbb29d53de125235260b475aebb697ac2` (**395 Markdown pages**, 394 indexed pages, 2,438 passages in SQLite FTS5 schema v2; 105 unlaunched `cheetah/` pages isolated under `product="cheetah"`). Covers PurrNet `v1.27.0` (`release`) / `v1.28.0-beta.10` (`dev`), PurrDiction `v1.6.0` (`release`) / `v1.7.0-beta.3` (`dev`), and free-tier ecosystem releases (PurrRelay production, PurrVoice MIT, PurrBackend/PurrServices, Host Migration).
+- **Historical v0.9.0 baseline (2026-11-13)**: Initial pack audited against `PurrDocs` commit `5b146a3bd382ffda7d214af912b106d131301c0c` (217 Markdown pages) and Anthropic Agent Skill best practices.
+- **Evidence precedence for generated code**: Installed Unity package C# source > version-matched official source > compatible official docs > illustrative examples > dated community Discord notes.
 
-## Faiblesses détectées et corrections appliquées
+## Key Improvements (v0.9.0 -> Dec 2026 Refresh)
 
-| Point | Défaut dans v0.8 | Correction v0.9 |
+| Area | Earlier gap | Remediation |
 | --- | --- | --- |
-| Spawning client | Validation surtout mentionnée | `core/spawn-security-and-persistence.md`, exemple **deny-by-default**, `onClientSpawnValidate`, `SpawnPacket.TryGetRawPrefab`, quotas et test de refus |
-| Objets persistants | DDOL peu explicité | `alwaysIncludeDontDestroyOnLoadScene`, ordre d'initialisation, tests « Not Spawned » |
-| Joueurs / références | `PlayerIdentity<T>` et `SyncLazyRef` sous-utilisés | Sélection des primitives, `GlobalNetworkID`, résolutions différées après chargement, événements de connexion distincts |
-| Visibility | Rule-set OU connu, priorité précise absente | Ordre parent > whitelist > blacklist > no rules > owner > rules, overrides par composant et `EvaluateVisibility` |
-| Combat classique | Risque de confondre rollback et prédiction | `ColliderRollback` classique versus `predictionManager.lagCompensation`, sécurité du tick de tir |
-| Mirroring PurrDiction | Simple mention de la version | Contrat **PurrDiction <1.4 / >=1.4**, ownership, observers, vie du miroir, visibilité et coûts |
-| Input réconcilié | Recommandations trop compactes | `UpdateInput`, `GetFinalInput`, `SanitizeInput`, `ModifyExtrapolatedInput`, replay, tests de fronts perdus |
-| Interaction prédite inter-identités | Page source non routée obligatoirement | Route spécifique vers `multi-identity-interactions.md` |
-| Activation négative | « pas PurrNet » pouvait déclencher la skill | Correctif dans `trigger_probe.py` et `cross_skill_selector.py`, test de régression |
-| Conformité Anthropic | Pas de contrôle d'auteur dédié | `scripts/audit_skill_authoring.py` + `references/anthropic-skill-authoring.md` + références directes depuis le SKILL |
-| Couverture critique | Inventaire sans seuil spécifique | `doc_coverage_matrix.py --fail-unrouted-critical` sur clone synchronisé, avec liste de pages à haut risque |
-| Validation LLM | Uniquement proxies et JSON | Plan explicite `evals/V09_REAL_AGENT_PLAN.md` (à exécuter, pas de résultats inventés) |
+| Residual `Library/PackageCache` | Stale cache without manifest/lock activation could be treated as installed | `project.py`, `check_doc_versions.py`, `find_api.py`, and `inspect_project.py` require manifest/lock activation for cache candidates |
+| Unity 6 Git cache resolution | `resolved_git_cache()` only matched pinned `#<sha>` locators | Supports Unity 6 content-addressed caches via `projectResolution.json` for branch/tag locators while marking commit provenance unverified |
+| C# declaration lookup | `get_purrnet_api` missed constructors, fields, constants, enum members, and long properties | `api_lookup.py` parses constructors, fields/constants, enum members, and compact property accessor summaries |
+| Search & Cheetah isolation | Pure `OR` fallback, no stemming, marketing/Cheetah pollution | FTS5 `porter` tokenizer, `AND` + bilingual FR/EN expansion, technical-first tier ordering, `cheetah/` isolated to `product="cheetah"` |
+| Routing & coverage | Unrouted Mirror/FishNet migration, Host Migration, Reconnection, Sync decision, `SyncArray`/`SyncQueue`, Bots, PurrBackend/PurrServices, PurrLobby Nakama, Web Games, Client-Only Builds, `NetworkLOD`, Floating Origin, `PredictedRigidbody`/`PredictedTransform`/`PredictedViewAttachment`, pooling, playtesting, troubleshooting | Expanded `references/task-routes.json` (218 routed PurrDocs pages, 0 critical unrouted; removed empty stub pages) and updated `doc_coverage_matrix.py` (`services/` tech, `cheetah/` prelaunch) |
+| Static replay & readiness guards | `guard_predicted_code.py` missed `PredictedStateNode`/`StateSimulate` and expression-bodied helpers; `roslyn/Program.cs` missed property accesses (`Time.deltaTime`) and `new Random()`; `audit_dedicated_readiness.py` mishandled URL strings and `runLocally: false` | Fixed across Python and Roslyn guards with regression tests |
+| Live UPM package IDs | `project.py`, `find_api.py`, `inspect_project.py` used outdated `purrvoice`/`purrservices`/`purrui` IDs | Updated to verified live IDs (`dev.purrnet.voice`, `dev.purrnet.services`, `dev.purrnet.ui`, `dev.purrnet.host-migration`, etc.) |
 
-## Mesures structurelles
+## Observed Automated Validation
 
-- `SKILL.md` : **58 lignes hors frontmatter** ; `description` **887 caractères**, à la troisième personne et contenant des déclencheurs techniques/implicites et des exclusions.
-- **16 liens directs** depuis `SKILL.md` vers les références fondamentales ; les autres guides sont sélectionnés par routes explicites et chemins complets. Pas de références Markdown de plus de 100 lignes nécessitant un sommaire parmi les fichiers livrés.
-- `references/task-routes.json` : **70 routes**, **106 pages officielles distinctes explicitement référencées**, **71 guides locaux** couverts au moins par une route. Ces nombres mesurent l'index, **pas l'exhaustivité de la connaissance ou de la lecture par le LLM**.
-- Synchronisation intégrale opt-in : `scripts/sync_sources.py` clone toutes les pages du dépôt sur le poste. Le ZIP n'embarque pas les docs PurrDocs sous licence de redistribution non confirmée, ni les 15 031 messages Discord revendiqués par l'archive Stray.
-- 13 scénarios dans `evals/v0.9-hardcases.json`, chacun avec assertions à vérifier dans un vrai agent. Tests Python de routage ≠ exécution de ces assertions dans Unity.
-
-## Validation réellement exécutée
-
-| Contrôle | Résultat |
+| Check | Result |
 | --- | --- |
-| Tests statiques historiques v0.2–v0.8 | **89/89 passent** |
-| Tests statiques v0.9, y compris négatifs/Anthropic | **13/13 passent** |
-| Ensemble Python | **102/102 réussis** (47 + 21 + 34) |
-| Contrôle de la structure et de BP-01..BP-10 | Réussi |
-| Audit Anthropic (frontmatter, 500 lignes, liens, routes) | **0 erreur** ; avertissement non testé |
-| Vérification du ZIP après extraction | **Réussie : 161/161 empreintes SHA-256 conformes**, ZIP intégral et mêmes 102/102 tests Python depuis les fichiers extraits |
+| MCP unit & stdio tests (`tests/test_mcp.py`) | **22/22 passing** |
+| Skill regression tests (`scripts/test*.py`) | **111/111 passing** |
+| Pack & authoring validators (`validate_skill.py`, `audit_doc_links.py`, `audit_skill_authoring.py`) | Passing (0 errors) |
+| PurrDocs coverage (`docs_catalog.py coverage`, `doc_coverage_matrix.py --fail-missing-routed --fail-unrouted-critical`) | Passing (395 pages, 218 routed, 105 Cheetah isolated, 0 missing/critical unrouted) |
 
-### Non exécuté — aucune inférence de réussite permise
+### Not Executed in This Environment (No Inference Allowed)
 
-- Compilation C# dans l'Unity Editor du projet réel : **non**.
-- Test réseau host + client distant, serveur Linux headless + deux clients, late join, désync, performance : **non**.
-- Déclenchement spontané réel de `purrnet-expert` par Claude Haiku/Sonnet/Opus ou Codex : **non**.
-- Contrôle `doc_coverage_matrix.py` sur un clone Git réel PurrDocs complet **dans cet environnement** : **non** ; seul l'arbre GitHub a été inventorié et la logique de classement testée sur des fixtures.
-- Compilation de Roslyn optionnel (outil de prédiagnostic) : **non**.
-- Conformité d'API par version garantie pour les fragments C# : **non** ; exemples de la doc adaptés et non compilés.
+- Unity Editor C# compilation of illustrative assets or user projects: **not run**.
+- Live host + remote client, headless Linux dedicated server, rollback, and stress network tests: **not run**.
+- Spontaneous LLM activation rates on Claude/Codex sessions: **not measured** (use `evals/V09_REAL_AGENT_PLAN.md` and `evals/MCP_COMPARATIVE_PLAN.md`).
+- Optional Roslyn C# tool build/execution (`dotnet` not required in Python CI): **not run**.
 
-## Commandes de reproduction
+## Reproduction Commands
 
-```bash
-python scripts/audit_skill_authoring.py
-python scripts/validate_skill.py
-python -m unittest discover -s scripts -p 'test_*.py' -q
-
-# Après installation : copie intégrale et audit sur le poste du développeur
-python scripts/sync_sources.py
-python scripts/doc_coverage_matrix.py --fail-missing-routed --fail-unrouted-critical
-python scripts/route_docs.py "PurrDiction PredictedIdentitySpawner 1.4.0"
+```sh
+uv run --no-sync python -X utf8 -m unittest discover -s tests -v
+uv run --no-sync python -X utf8 -m unittest discover -s scripts -p "test*.py" -v
+uv run --no-sync python -X utf8 scripts/validate_skill.py
+uv run --no-sync python -X utf8 scripts/audit_skill_authoring.py
+uv run --no-sync python -X utf8 scripts/docs_catalog.py coverage
+uv run --no-sync python -X utf8 scripts/doc_coverage_matrix.py --fail-missing-routed --fail-unrouted-critical
+uv run --no-sync purrnet-expert-cache status --verify
 ```
-
-**Conclusion** : v0.9 réduit plusieurs zones où le LLM pourrait choisir l'ancienne API, contourner l'autorité, manquer une condition Inspector ou oublier une page utile. L'exhaustivité et la fiabilité en production requièrent toujours des tests réels d'agent et Unity. Les nouveaux scripts rendent l'écart vérifiable, non invisible.

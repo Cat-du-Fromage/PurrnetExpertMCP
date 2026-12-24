@@ -1,14 +1,14 @@
-# Spawning, prefabs, pooling, scenes, Addressables
+# Spawning, prefabs, pooling, scenes, and Addressables
 
 **Official sources**: `systems-and-modules/network-identity/spawning-and-despawning/README.md`, `pooling.md`, `network-manager/network-prefabs.md`, `network-manager/scene-scoped-prefabs-and-assets.md`, `systems-and-modules/scene-module.md`, `systems-and-modules/addressables/README.md`, `addressable-spawning-and-despawning.md`, `addressable-scene-handling.md`.
 
-- PurrNet classic supports `Instantiate`/`Destroy` objects with `NetworkIdentity` **if Network Rules allows** and if prefab/scene are saved according to configuration. Do not import `NetworkServer.Spawn()` from Mirror.
-- Spawn/destroy server side: validate prefab, owner and data; an unobserved object is not necessarily destroyed on the server. Late join must rebuild the durable state by synchronization/scene, not by an ephemeral event.
-- Different stage objects, itemized objects before starting, global prefabs, asset scope and scene scope. `Include Instantiated Scene Objects` is only sure if clients produce the same roots in the same order.
-- For additive scenes: check who triggers loading/unloading, which NetworkManager operates, when clients are ready, and the behavior during reconnection. Do not assume that `SceneManager.LoadScene` local synchronizes the peer.
-- Addressables: Check dedicated APIs for loading and RPC; do not guess signatures; test address errors and competing loads.
-- Pooling: reset modules/effects/timers; child parts can be pooled separately and lose their references. See `Reference<>` documented in `pooling.md` when relevant.
-- Subject matter **prescribed**: use `PredictedHierarchy`, `PredictedParent`, and specific rollback rules; do not apply the above recipe.
+- **Unity-native spawning & manual spawn initialization**: Classic PurrNet supports `Instantiate`/`Destroy` for `NetworkIdentity` objects when allowed by `NetworkRules` (`SpawnRules.autoSpawnOnInstantiate` / `autoSpawnOnInstantiateAsync`) and registered in `NetworkPrefabs` / `AddressableNetworkPrefabs`. Never import Mirror's `NetworkServer.Spawn()`. To pass initial state before spawn packets go out, either set fields in **`OnEarlySpawn()`** (before observers are evaluated) or set `autoSpawnOnInstantiate = false`, configure the instance, and call **`NetworkManager.main.Spawn(gameObject)`** explicitly.
+- Built-in **`PlayerSpawner`** (`IProvideSpawnPoints`, `IProvidePrefabInstantiated`) automates player spawning on scene load (in `v1.28.0-beta.5+`, waits for host promotion before spawning scene players).
+- Distinguish scene objects, pre-start runtime objects, global `NetworkPrefabs`, and scene-scoped `NetworkScenePrefabs` / `NetworkSceneAssets`. `includeInstantiatedSceneObjects` requires every peer to instantiate the same roots in the same order.
+- **Scene loading & disconnect cleanup**: load/unload networked scenes through `NetworkManager.sceneModule` using **`PurrSceneSettings`** and **`UnloadSceneOptions`** (local `SceneManager.LoadScene` does not sync peers). Configure disconnect cleanup via `NetworkSceneRules.sceneCleanupModeOnDisconnect` (`SceneCleanupMode`: `Off`, `OnlineOnly`, `All`; clone `NetworkRules` before calling `SetSceneCleanupModeOnDisconnect` at runtime).
+- **Addressables (`v1.26.0+`)**: use `NetworkManager.SpawnAddressable[ByGuid][Async]`, `DespawnAddressable`, `LoadAddressablePrefab[Async]`, `AddressableNetworkPrefabs.LoadAllAsync()`, `RetainAddressablePrefab`/`ReleaseAddressablePrefab`, `NetworkAddressable`, and `ScenesModule.LoadAddressableSceneAsync` / `UnloadAddressableSceneAsync` / `TryGetSceneIdByAddressableGuid`. Configure `NetworkRules.AddressableRules` (`syncLoadState`, `waitForLoadBeforeObserver`, `releaseWhenLastDespawned`, `releaseDelay`).
+- **Pooling**: PurrNet auto-restores default state on pool reset (`OnPoolReset`); warm up on demand with `HierarchyPool.Warmup(PrefabData)` (`v1.25.0+`) or pull pooled instances directly via **`UnityProxy.InstantiateDirectlyFromPool`**. Child pieces can pool independently — check `pooling.md` for `Reference<>` patterns.
+- **PurrDiction**: use `predictionManager.hierarchy.Create/Delete`, `PredictedParent`, and rollback rules — never mix classic `Instantiate`/`Destroy` into predicted simulation.
 
 ## Validation
-Spawn/despawn in additive scene, late join, change of scene, loss of visibility, pool trouse, host + two clients + dedicated server.
+Spawn/despawn (`OnEarlySpawn` & manual `Spawn`) in additive scenes, late join, `PurrSceneSettings`/`UnloadSceneOptions`, visibility loss, pool reuse, Addressables release, and host + 2 remote clients + dedicated server.

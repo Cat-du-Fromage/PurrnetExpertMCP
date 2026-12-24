@@ -1,23 +1,23 @@
-# Workflow E — Collaboration with edgegap-purrnet, not duplication
+# Workflow E — Collaboration with `edgegap-purrnet` (No Duplication)
 
-The `edgegap/llm-agent-skills` study shows that his project tested on Edgegap validates a concrete chain `local dedicated -> Docker -> deploy direct -> matchmaker -> 2 clients -> shutdown`, with Unity assets, logs and assertions. Our skill is **general**: maintain its role of gameplay analysis and let `edgegap-purrnet` manage the Edgegap product. Read `references/edgegap-comparison.md`.
+The `edgegap/llm-agent-skills` workflow validates an end-to-end Edgegap pipeline (`local dedicated -> Docker -> direct deploy -> matchmaker -> 2 clients -> shutdown`) with concrete Unity assets, logs, and assertions. `purrnet-expert` remains **general-purpose**: keep gameplay/networking analysis here and let `edgegap-purrnet` own Edgegap product deployment. Read `references/edgegap-comparison.md`.
 
-## Interface de transfert
+## Handoff interface
 
-**purrnet-expert transmits to edgegap-purrnet**: Unity exact, version PurrNet/package lock, stage name/NetworkManager, existing auto start flags, transport and port present, `isHost`/`ObserversRpc` suspicious, authoritative world validation scenario, permission limits. Produce a small `HANDOFF.md` or summary with paths and lines of code, without secrets.
+**`purrnet-expert` hands off to `edgegap-purrnet`**: exact Unity version, resolved PurrNet package/lock versions, scene name and `NetworkManager` setup, existing auto-start flags, active transport and port, flagged `isHost`/`ObserversRpc` items, authoritative world verification scenario, and permission boundaries. Produce a concise `HANDOFF.md` or summary with file paths and line numbers, containing **no secrets**.
 
-**edgegap-purrnet product**: plugin/SDK configuration, dedicated startup, internal vs external port, Linux build, Dockerfile/.dockerignore, registry and allocation, client connector, matchmaker, auto-stop, log result and tests. **Do not assume** that Edgegap, Docker or Unity access exists; separate local changes and manual steps. Do not send Edgegap tokens to client, project, logs or versioned files.
+**`edgegap-purrnet` owns**: plugin/SDK configuration, dedicated boot wiring, internal vs external port mapping, Linux server build, `Dockerfile`/`.dockerignore`, container registry and allocation, client connector, matchmaker, auto-stop, and deployment logs/tests. **Do not assume** Edgegap, Docker, or Unity CLI access is available; separate local code changes from manual steps. Never place Edgegap tokens in client builds, project assets, logs, or versioned files.
 
-**purrnet-expert then checks** that server changes do not break ownership, local host, authoritative gameplay, late join and RPCs; repeat the D2-D5 criteria. Do not reintroduce logic `isHost` just to satisfy a prefab Editor.
+**`purrnet-expert` then verifies** that server deployment edits did not regress ownership, local host workflow, authoritative gameplay, late join, or RPCs; re-check gates D2–D5. Never reintroduce `isHost` shortcuts merely to satisfy an Editor prefab.
 
-## Route of choice (examples)
+## Routing examples
 
-- "My `SyncVar` does not sync" → purrnet-expert only.
-- "The world is empty on dedicated without any mention Edgegap" → purrnet-expert, with audit dedicated generic.
-- "I want Find Match on Edgegap with PurrNet" → edgegap-purrnet owner of deployment; purrnet-expert consulted for gameplay changes if needed.
-- "I need a self-hosted Linux server PurrNet" → purrnet-expert (and generalist workflows), not Edgegap imposed.
-- « Mirror or FishNet on Edgegap » → corresponding skills, **not** purrnet-expert.
+- "My `SyncVar` does not sync" → `purrnet-expert` only.
+- "The world is empty on a dedicated server" (no Edgegap mention) → `purrnet-expert` generic dedicated audit.
+- "I want Find Match on Edgegap with PurrNet" → `edgegap-purrnet` owns deployment; `purrnet-expert` consulted for gameplay/networking fixes if needed.
+- "I need a self-hosted Linux PurrNet server" → `purrnet-expert` (generic dedicated workflow), without forcing Edgegap.
+- "Mirror or FishNet on Edgegap" → corresponding networking skills, **not** `purrnet-expert`.
 
-## Definition of finished
+## Definition of done
 
-The Edgegap project must **really be tested** by a headless server, two clients, cloud/external assignment, matchmaker and shutdown. A cloud access failure must not be disguised: deliver ready-to-test modifications and `HANDOFF.md` with remaining steps, not a "successful deployment".
+An Edgegap deployment is only complete after an actual headless server, two clients, external allocation, matchmaker, and clean shutdown are verified. Never mask missing cloud access: deliver ready-to-test edits and `HANDOFF.md` listing remaining manual steps instead of claiming a successful deployment.

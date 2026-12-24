@@ -1,21 +1,19 @@
-# Validation du premier jalon
+# Validation Report
 
-Essais locaux sous Windows le 13 novembre 2026. L’installation verrouillée a résolu le SDK officiel MCP Python 2.3.0 et la grammaire Tree-sitter C#.
+Local verification on Windows (2026-12-24) using the locked `uv` environment with the official Python MCP SDK (`mcp 2.3.0`) and Tree-sitter C#.
 
-| Vérification | Résultat observé |
+| Check | Observed result |
 | --- | --- |
-| Tests MCP | 14 réussis sur Python 3.11.14 et 3.12.12. Le client SDK découvre et appelle les quatre outils dans un processus stdio indépendant. |
-| Régression de la skill | 102 tests réussis sur les deux versions Python, dont le clonage d’un dépôt synthétique et le routage d’activation heuristique. |
-| Installation Codex et Claude Code | Les deux copies de la skill s’installent dans un projet synthétique, préservent les instructions préexistantes et réussissent l’audit de distribution. |
-| PurrDocs officiel | 217 fichiers synchronisés au commit `5b146a3bd382ffda7d214af912b106d131301c0c`, dont 216 pages consultables et 767 passages. Empreintes confirmées, cibles du sommaire présentes. |
-| Recherche en stdio sur le cache officiel | Requêtes mirroring, SyncVar, Network Rules, ObserversRpc et visibilité. Le résultat de mirroring pointe vers le bloc `>=1.4.0`. |
-| Distribution Python | Installation depuis `uv.lock` et construction d’une wheel. Inspection du contenu de la wheel. |
+| MCP unit & stdio suite (`tests/test_mcp.py`) | **22 tests passing**, including stdio tool discovery/invocation, stale `Library/PackageCache` rejection, Unity 6 `projectResolution.json` pinned & branch Git caches, constructors/fields/constants/enum members/long properties, `AND`/comparison/tier/bilingual/camelCase search ranking, `cheetah/` isolation, frontmatter and `{% version %}` marker lookups, and verified addon UPM IDs. |
+| Skill regression suite (`scripts/test*.py`) | **111 tests passing** across `test_scripts.py` and `test_v04.py`..`test_v09.py`. |
+| Official PurrDocs cache (`sync_sources.py --refresh` + `purrnet-expert-cache index`) | **395 Markdown files** synchronized at commit `901e08bfbb29d53de125235260b475aebb697ac2`, **394 indexed pages** and **2,438 passages** (schema v2). File hashes verified; 0 missing `SUMMARY.md` targets; 218 routed pages, 105 prelaunch `cheetah/` pages isolated, 0 critical unrouted pages. |
+| Static pack & authoring audits (`validate_skill.py`, `audit_doc_links.py`, `audit_skill_authoring.py`) | Passing on structure, links, frontmatter, Python AST across `scripts/`, `src/purrnet_expert_mcp/`, and `tests/`. (`validate_skill.py --release` continues to enforce clean distribution trees without local cache.) |
 
-Les tests MCP couvrent également les deux plages de mirroring sur une version PurrDiction synthétique 1.3.7, un verrou Git non résolu, un cache Git divergent, la provenance documentaire, la recherche hors ligne, les signatures locales et leurs surcharges, un symbole absent, un index absent et la préservation de l’index après un échec. Les cas d’activation de la skill sont des tests déterministes. La compilation Unity, les parties multijoueurs et l’activation spontanée dans Codex ou Claude Code restent à mesurer.
+## Limits & Next Priorities
 
-## Suite priorisée
+Automated tests cover synthetic Unity projects, offline Git sync, and deterministic activation/routing proxies. Real Unity compilation, multi-client/dedicated-server gameplay tests, and spontaneous model activation rates in Codex/Claude Code still require live benchmarks (see [MCP_COMPARATIVE_PLAN.md](../evals/MCP_COMPARATIVE_PLAN.md)).
 
-1. Ajouter une résolution Roslyn à partir des assemblies, symboles et paramètres Unity. Vérifier les signatures héritées, les API générées et les surcharges liées dans des projets aux versions fixées.
-2. Exécuter les [comparaisons avec de vrais agents](../evals/MCP_COMPARATIVE_PLAN.md) et compiler les scénarios Unity qui modifient du C#.
-3. Récupérer explicitement les sources et exemples officiels au commit du package quand les sources locales manquent. Établir des preuves reproductibles pour les couples de versions PurrNet/PurrDiction.
-4. Relier les [incidents historiques](../references/historical/triage-playbook.md) aux scénarios de régression avec leurs dates et versions d’origine.
+1. Add full semantic Roslyn resolution against Unity assemblies, scripting defines, and generated/inherited APIs.
+2. Run live comparative benchmarks with real agents and compile Unity C# scenarios.
+3. Support optional pinned upstream C# source lookup when local package sources are absent.
+4. Keep historical Stray Help triage scenarios linked to live regression suites with explicit dates and version bounds.

@@ -14,7 +14,7 @@ from purrnet_common import SOURCE_URL, docs_checkout
 
 from .paths import plain, read_file
 
-SCHEMA = 1
+SCHEMA = 2
 INVENTORY_LIMIT = 3_000_000
 PAGE_LIMIT = 5_000_000
 MAX_PASSAGE = 3500
@@ -22,6 +22,34 @@ HEADING = re.compile(r"^ {0,3}(#{1,6})\s+(.+?)\s*#*\s*$")
 OPEN_GATE = re.compile(r"""^\s*{%\s*version\s+range\s*=\s*(['"])([^'"]+)\1\s*%}\s*$""")
 CLOSE_GATE = re.compile(r"^\s*{%\s*endversion\s*%}\s*$")
 FENCE = re.compile(r"^ {0,3}(`{3,}|~{3,})(.*)$")
+MARKETING_PREFIXES = ("made-with-purrnet/", "readme/performance/")
+MARKETING_PATHS = frozenset({
+    "press-kit.md",
+    "readme/for-studios.md",
+    "readme/support-purrnet.md",
+    "readme/pricing.md",
+    "readme/unique-to-purrnet.md",
+    "readme/roadmap.md",
+})
+LEGACY_PREFIXES = ("addons/lobby-system/",)
+LEGACY_PATHS = frozenset({"addons/lobby-system.md"})
+
+
+def classify_doc(relative: PurePosixPath) -> tuple[str, str]:
+    posix = relative.as_posix()
+    if relative.parts[0] == "client-side-prediction":
+        product = "purrdiction"
+    elif relative.parts[0] == "cheetah":
+        product = "cheetah"
+    else:
+        product = "purrnet"
+    if posix in MARKETING_PATHS or posix.startswith(MARKETING_PREFIXES):
+        tier = "marketing"
+    elif posix in LEGACY_PATHS or posix.startswith(LEGACY_PREFIXES):
+        tier = "legacy"
+    else:
+        tier = "technical"
+    return product, tier
 
 
 class CacheError(ValueError):
@@ -73,6 +101,8 @@ def passages(markdown: str, default_title: str):
                     gates.append(match[1].strip().strip("'\""))
 
     page_gates = len(gates)
+    gate_stacks = []
+    pending_gate_start = None
     fence = ""
     buffer = []
     start = first_line
@@ -80,8 +110,11 @@ def passages(markdown: str, default_title: str):
     found_title = False
 
     def result(end):
+        nonlocal pending_gate_start
         if buffer and (body := "\n".join(buffer).strip()):
-            return title, " / ".join(name for _, name in stack)[:500], start, end, body, list(gates)
+            row_start = pending_gate_start if pending_gate_start is not None else start
+            pending_gate_start = None
+            return title, " / ".join(name for _, name in stack)[:500], row_start, end, body, list(gates)
         return None
 
     for number, line in enumerate(lines[first_line - 1:], first_line):
@@ -105,9 +138,14 @@ def passages(markdown: str, default_title: str):
             stack.append((level, name))
         if marker:
             if opening:
+                gate_stacks.append(list(stack))
                 gates.append(opening[2][:250])
+                pending_gate_start = number
             elif len(gates) > page_gates:
                 gates.pop()
+                if gate_stacks:
+                    stack = gate_stacks.pop()
+                pending_gate_start = None
             start = number + 1
             continue
         if match := FENCE.match(line):
@@ -141,12 +179,12 @@ def build(docs: Path) -> dict:
                 CREATE TABLE metadata (schema INTEGER, commit_sha TEXT, inventory_sha TEXT, pages INTEGER, passages INTEGER);
                 CREATE TABLE passages (
                     id INTEGER PRIMARY KEY, path TEXT, title TEXT, section TEXT,
-                    line_start INTEGER, line_end INTEGER, body TEXT, conditions TEXT, product TEXT, sha256 TEXT
+                    line_start INTEGER, line_end INTEGER, body TEXT, conditions TEXT, product TEXT, tier TEXT, sha256 TEXT
                 );
                 CREATE INDEX passage_path ON passages(path, line_start);
                 CREATE VIRTUAL TABLE fulltext USING fts5(
                     path, title, section, body, content='passages', content_rowid='id',
-                    tokenize='unicode61 remove_diacritics 2'
+                    tokenize='porter unicode61 remove_diacritics 2'
                 );
             """)
             seen = set()
@@ -168,11 +206,11 @@ def build(docs: Path) -> dict:
                     raise CacheError(f"Inventory hash mismatch: {relative}. Synchronize the checkout again.")
                 if relative.name in {"SUMMARY.md", "LICENSE.md"}:
                     continue
-                product = "purrdiction" if relative.parts[0] == "client-side-prediction" else "purrnet"
+                product, tier = classify_doc(relative)
                 for title, section, start, end, body, gates in passages(raw.decode("utf-8-sig"), relative.stem):
                     connection.execute(
-                        "INSERT INTO passages VALUES (NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-                        (relative.as_posix(), title, section, start, end, body, json.dumps(gates), product, checksum),
+                        "INSERT INTO passages VALUES (NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                        (relative.as_posix(), title, section, start, end, body, json.dumps(gates), product, tier, checksum),
                     )
                     rows += 1
                 pages += 1

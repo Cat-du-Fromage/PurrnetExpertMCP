@@ -27,10 +27,23 @@ def git(*args,cwd=None):
     return p.stdout.strip()
 
 
+def strip_git_suffix(url: str) -> str:
+    cleaned = url.lower().rstrip('/')
+    return cleaned[:-4] if cleaned.endswith('.git') else cleaned
+
+
+def sha256_file(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open('rb') as f:
+        for chunk in iter(lambda: f.read(65536), b''):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
 def safe_directory(path:Path):
     if path.expanduser().is_symlink(): raise ValueError('Output cannot be a symlink')
     target=path.expanduser().resolve()
-    if target in (ROOT,ROOT.parent,Path.home(),Path('/')):
+    if target in (ROOT,ROOT.parent,Path.home()) or target==target.parent:
         raise ValueError('Unsafe output location')
     if target.is_symlink():raise ValueError('Output cannot be a symlink')
     if target.exists() and not target.is_dir():raise ValueError('Output is not directory')
@@ -39,15 +52,13 @@ def safe_directory(path:Path):
 
 def snapshot(target:Path, revision:str):
     paths=[]
-    for rel in ('README.md','llms.txt','docs/FAQ.md','docs/QUICK_REFERENCE.md',
+    for rel in ('README.md','llms.txt','docs/README.md','docs/FAQ.md','docs/QUICK_REFERENCE.md',
                 'docs/CONTEXT_REFERENCE.md','docs/changelogs/versions.md',
                 'docs/dev-answers/bobsi-answers.md','docs/dev-answers/punchline-answers.md',
                 'docs/raw/stray-help.txt','docs/raw/updates.txt','docs/raw/contributors.txt'):
         p=target/rel
         if p.is_file() and not p.is_symlink():
-            with p.open('rb') as f:
-                digest=hashlib.file_digest(f,'sha256').hexdigest()
-            paths.append({'path':rel,'bytes':p.stat().st_size,'sha256':digest})
+            paths.append({'path':rel,'bytes':p.stat().st_size,'sha256':sha256_file(p)})
     return {'source':SOURCE_URL,'source_revision':revision,
             'commit':git('rev-parse','HEAD',cwd=target),
             'retrieved_at_utc':datetime.now(timezone.utc).isoformat(),
@@ -66,8 +77,8 @@ def main(argv=None):
         target=safe_directory(args.output)
         if target.exists():
             if not (target/'.git').is_dir():raise ValueError('Existing target not a Git checkout')
-            origin=git('remote','get-url','origin',cwd=target).lower().rstrip('/').removesuffix('.git')
-            expected=SOURCE_URL.lower().rstrip('/').removesuffix('.git')
+            origin=strip_git_suffix(git('remote','get-url','origin',cwd=target))
+            expected=strip_git_suffix(SOURCE_URL)
             if origin!=expected:raise ValueError('Existing remote does not match historical archive')
             if git('rev-parse','HEAD',cwd=target)!=args.revision:raise ValueError('Existing checkout points at a different revision')
             if git('status','--porcelain',cwd=target):raise ValueError('Existing checkout modified; refusing')

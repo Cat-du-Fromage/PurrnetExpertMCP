@@ -4,22 +4,21 @@ Official: `systems-and-modules/network-manager/network-visibility/{README.md,vis
 
 ## Server evaluation order
 
-For a player and a NetworkIdentity, the first matching condition wins according to current official docs:
+For a player and a `NetworkIdentity`, the first matching condition wins (`VisilityV2.cs`):
 1. Parent hidden → child hidden.
-2. Player in the identity's **whitelist** → visible.
-3. Player in the identity's **blacklist** → hidden.
+2. Player in the identity's **whitelist** (`WhitelistPlayer`) → visible.
+3. Player in the identity's **blacklist** (`BlacklistPlayer`) → hidden.
 4. No applicable rule-set → visible.
 5. Player is owner → visible.
-6. **At least one rule in rule-set returns true** → visible; otherwise hidden.
+6. **At least one rule in rule-set returns `true`** → visible; otherwise hidden.
 
-Therefore multiple rules are OR, not AND. A whitelist can override a blacklist where both are present per the documented evaluation order. A parent hidden condition still comes first.
+Multiple rules combine with **OR**, not AND. `DistanceRule` defaults to **`Distance = 30`**, **`Dead Zone = 5`**. To prevent an object from flashing to clients on its initial spawn frame, apply `BlacklistPlayer` / `WhitelistPlayer` inside **`OnEarlySpawn()`** (before observers are evaluated).
 
-## Component and hierarchy specificity
+## Component, hierarchy, and re-evaluation caveats
 
-- Observers are tracked per network component, not only GameObject. A GameObject remains spawned while at least one component is visible. `OnObserverAdded/Removed` may fire per component.
-- Per-identity override applies downwards with **Children Inherit**; placing override on a lower component in the same GameObject does not override components above it. Put override on the top relevant network component to avoid unintended visibility.
-- Visibility is **not continuously recalculated**; ask for reevaluation when game state changes (see `using-the-visibility.md`). `CanSee` runs on server; prioritize cheap tests in custom rules.
-- Visibility is about which data is replicated, not a trusted authority check. Use separate server validation to guard attack/trade/chat actions. OwnerOnly scopes module data, not spawned identity.
-- PurrDiction predicted visibility uses separate server controls (`PredictionManager.HideFrom/ShowTo`), not these ordinary Network Rules.
+- Observers are tracked per network component, not only per GameObject; a GameObject remains spawned while at least one component is visible, and `OnObserverAdded`/`OnObserverRemoved` fire per component. Calling an instance `[TargetRpc]` to a non-observer logs an error.
+- Per-identity rule-set override propagates downwards with **Children Inherit**, so place overrides on the top relevant component. **Caveats**: (1) an identity's **whitelist/blacklist bypasses `Children Inherit`**, and (2) calling **`child.EvaluateVisibility()` directly evaluates against `NetworkManager`'s global rule set** rather than a parent's override (evaluate from the parent or use `HierarchyFactory.EvaluateVisibilityForPlayer(player)`).
+- Visibility is **not continuously recalculated** for non-polling rules; trigger re-evaluation when game state changes (`EvaluateVisibility`, `HierarchyFactory.EvaluateVisibilityForPlayer`). `CanSee` runs server-only; give cheaper rules lower `complexity`.
+- Visibility controls replication, not server authorization — still validate actions server-side. `NetworkLOD` is separate (send-rate tiers without changing observers; custom sync code only). PurrDiction predicted visibility uses `PredictionManager.HideFrom`/`ShowTo`/`ResetVisibility`/`AcquireVisibility`.
 
-Tests: 3 players, mixed owners, whitelists and blacklists, nested children, per-component override, scene loads, late join and re-evaluation after team change; capture observers/server logs to prove no private data escaped.
+Tests: 3 players, mixed owners, `OnEarlySpawn` blacklists/whitelists, nested children with parent override, per-component overrides, scene loads, late join, and re-evaluation after team change.

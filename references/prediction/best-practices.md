@@ -1,20 +1,20 @@
-# Mandatory contract PurrDiction (BP-01 to BP-10)
+# Mandatory PurrDiction contract (BP-01 to BP-10)
 
-**Source** `client-side-prediction/best-practices.md` (recommended local clone). **Required reading** with `references/purrdiction-best-practices.md` BEFORE any change to the simulation. This document serves as a router; the long synthesis v0.3 remains normative in the skill but is not a substitution for the doc of the installed commit.
+**Source**: `client-side-prediction/best-practices.md`. Read together with `references/purrdiction-best-practices.md` BEFORE editing any predicted simulation. This table is a quick router; always confirm signatures in the installed PurrDiction package.
 
-| BP | Exigence | Implementation Guide / Tests |
-|---|---|---|
-| 01 | Any mutable state affecting future tick is in STATE | `input-and-state.md`, `lifecycle-and-rollback.md` |
-| 02 | GetInitialState, GetUnityState, SetUnityState for state Unity | `lifecycle-and-rollback.md` |
-| 03 | Simulate/LateSimulate replayable, delayed effects | `lifecycle-and-rollback.md` |
-| 04 | No RPC/SyncVar/Instantiate/NetworkTransform at the heart of the predicted gameplay | `hierarchy-and-parenting.md`, `visibility-and-interactions.md` |
-| 05 | Delta/tick/RNG predicted, not Classic Time/Random | `deterministic-identity.md` |
-| 06 | Captured input, sanitize, deleted edge extrapolation, valid server | `input-and-state.md`, `security.md` |
-| 07 | FullPrediction / PredictedIfOwned / ServerRelay / SoftCorrection by Role | `prediction-policies.md` |
-| 08 | Available buffers and snapshots copied in depth | `memory-and-pooling.md` |
-| 09 | References PredictedObjectID/PredictedComponentID stable | `hierarchy-and-parenting.md` |
-| 10 | Host, remote, dedicated, loss, rollback, pooling, teleports, late join | `references/purrdiction-test-matrix.md` |
+| BP | Requirement | Implementation guide / tests |
+| --- | --- | --- |
+| 01 | Every mutable value affecting future ticks lives in `STATE` | `input-and-state.md`, `lifecycle-and-rollback.md` |
+| 02 | `GetInitialState`, `GetUnityState`, `SetUnityState` bridge Unity state | `lifecycle-and-rollback.md` |
+| 03 | `Simulate`/`LateSimulate` are replay-safe; defer presentation effects | `lifecycle-and-rollback.md` |
+| 04 | No RPC/`SyncVar`/`Instantiate`/`NetworkTransform` inside predicted simulation | `hierarchy-and-parenting.md`, `visibility-and-interactions.md` |
+| 05 | Use tick `delta`, `PredictedTime`, `PredictedRandom` (never `Time.*`/`UnityEngine.Random`) | `deterministic-identity.md` |
+| 06 | Capture edges (`UpdateInput`), sanitize (`SanitizeInput`), clear extrapolated one-shots (`ModifyExtrapolatedInput` on client & server `>= 1.6.0`), validate server-side | `input-and-state.md`, `one-shot-input-and-events.md` |
+| 07 | Pick minimal `PredictionPolicy` per role (`FullPrediction`, `PredictedIfOwned`, `ServerRelay`, `SoftCorrection`, `PredictedIfOwnedWithSoftFallback`) | `prediction-policies.md` |
+| 08 | Dispose & deep-copy `Disposable*` (`List`/`Dictionary`/`HashSet`/`Array`) via `IDuplicate<T>` | `memory-and-pooling.md` |
+| 09 | Store `PredictedObjectID`/`PredictedComponentID` (`==`/`!=` in `>= 1.5.0`), `PredictedParent` vs `PredictedViewAttachment` | `hierarchy-and-parenting.md` |
+| 10 | Test host, 2 remote clients, dedicated server, RTT/loss, rollback, pooling, teleports, host migration, late join | `references/purrdiction-test-matrix.md` |
 
-**Nuance**: Without simulation, a RPC on NetworkIdentity/mirror can send a request to the server. The creation of predicted objects in such a ServerRpc is *server-driven* (latency) and should not be described as predicted locally. If version <1.4, check bridge `PredictedIdentitySpawner`; >=1.4 automatic mirror (see exact source).
+**Nuance**: Outside `Simulate`, a `[ServerRpc]` on a classic/mirrored `NetworkIdentity` may request the server to create a predicted object via `hierarchy.Create` (server-driven with RTT, not locally predicted). In PurrDiction `>= 1.4.0`, `NetworkIdentity` inside predicted prefabs mirrors automatically (`PredictedIdentitySpawner` is `[Obsolete]`).
 
-For each response containing prediction code, produce BP-01...BP-10: proven conform / N/A motivated / unverified / default. Do not call the result "validated" if no Unity compilation or rollback test.
+For every response containing prediction code, report BP-01..BP-10 status (Verified / N/A / Unverified / Defect). Never declare validated without Unity compilation and remote rollback testing.

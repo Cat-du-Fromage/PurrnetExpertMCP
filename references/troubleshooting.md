@@ -1,59 +1,49 @@
-# Diagnostic PurrNet — decision tree
+# PurrNet Troubleshooting — Decision Tree
 
-First ask/inspect: version and commit, host/dedicated model, transport,
-Network Rules, prefab or scene, logs and reproduction steps.
+First inspect: Unity version, resolved PurrNet and PurrDiction versions/commits, host vs dedicated topology, transport, `NetworkRules`, prefab vs scene identity, logs, and minimal reproduction steps.
 
 ## RPC does not arrive
 
-1. Confirm that the object carrying a `NetworkIdentity` is spawned and
-   Observable by the recipient.
-2. Identify caller: server, client owner, client non owner, host.
-3. Check `Network Rules` and the restrictions of RPC attributes of the version.
-4. Confirm the direction (`ServerRpc`, `ObserversRpc`, `TargetRpc`) and channel.
-5. Temporarily add roles, network identity and moment logs
-   then test in a dedicated server + two clients.
+1. Confirm the `NetworkIdentity` is spawned and observed by the recipient.
+2. Identify the caller: server, owner client, non-owner client, or host.
+3. Check `NetworkRules` and RPC attribute restrictions (`requireOwnership`, `requireServer`, etc.) for the installed version.
+4. Confirm direction (`ServerRpc`, `ObserversRpc`, `TargetRpc`) and channel.
+5. Add temporary role, `NetworkID`, and timing logs, then verify on a dedicated server + two clients.
 
-## Double execution in host
+## Double execution on host
 
-`OnSpawned(bool asServer)` can be called server-side AND client-side in a
-host. Do not automatically diagnose a duplication bug: check
-role, `RunLocally` RPC and callback logic.
+`OnSpawned(bool asServer)` runs once for server AND once for local client on a host. Do not assume a duplication bug: inspect `asServer`, RPC `runLocally` settings, and event subscription paths.
 
-## Invisible, disappeared or duplicated object
+## Invisible, missing, or duplicated object
 
-1. Confirm registered prefab (Network Prefabs) or scene identity.
-2. Control the spawn/despawn rules and visibility.
-3. Check who calls `Instantiate()`/`Destroy()`, how many times,
-   and stage model/late join.
-4. Do not add `Spawn()` borrowed from Mirror without proof in PurrNet.
+1. Confirm the prefab is registered (`NetworkPrefabs`/Addressables) or has a valid scene identity.
+2. Check spawn/despawn rules, observer visibility, and `AlwaysIncludeDontDestroyOnLoadScene` for DDOL objects.
+3. Check who calls `Instantiate()`/`Destroy()`, how many times, and scene load readiness (`onPlayerLoadedScene`) for late joiners. Note that `UnityProxy.InstantiateDirectlyFromPool` is local-only and does **not** network-spawn objects.
+4. Do not invent Mirror-style `Spawn()` calls without checking installed PurrNet APIs.
 
-## Incorrect SyncVar or state
+## Incorrect SyncVar or collection state
 
-1. Check the write authority (server/owner) and the options (`ownerAuth`,
-   `ownerOnly`) supported by version.
-2. Check the actual serialization of the type.
-3. Check the moment of subscription to events, initializations
-   and network startup.
-4. Test initial values, changes, and late arrival.
+1. Check write authority (server vs `ownerAuth`) and visibility (`ownerOnly`).
+2. Verify serialization of `T` and call `SetDirty()` after mutating reference-type contents in place.
+3. Verify module fields are initialized in field initializers, `Awake`, or `OnInitializeModules` (never swapped after spawn).
+4. Test initial value, mutations, ownership transfer, pooling reuse, and late join.
 
-## Network references and serialization
+## Network references, delta packing, and ILPP errors
 
-Do not assume that `Transform` or `GameObject` are serialized directly.
-See the current `BitPacker` code, network identifiers and type
-The historical Quick Reference suggests `NetworkId` for some cases,
-but confirm the current name/type and APIs.
+Do not assume arbitrary unspawned `Transform` or `GameObject` references serialize directly; spawned networked hierarchy objects have writers, while cross-scene/deferred refs should use `GlobalNetworkID` or `SyncLazyRef` (and `PredictedObjectID` in PurrDiction `STATE`). For delta packing or unknown type-hash errors, enable `Tools -> PurrNet -> Features -> Debug -> Enable Delta Validator` (`PURR_DELTA_CHECK`) and inspect hashes with `Type Hash Resolver`.
 
-## Transport / performances
+## Jitter, server FPS, and transport performance
 
-Diagnosing latency, packet loss, payload sizes, RPC channels and
-MTU limits documented. Adapt frequency and mode of transmission.
-Do not recommend a transport or relay "production" on faith alone
-of a reply Discord dated.
+1. Attach `StatisticsManager` and check **server FPS** first to separate server/host CPU starvation from network/interpolation jitter.
+2. Profile payload sizes, packet drops, and MTU limits in **Bandwidth Profiler** (which can save/load traces for headless builds). When testing degraded networks, note that Network Simulation is compiled out of release builds unless `SIMULATE_NETWORK` is defined (even if `includeInBuild = true`), and simulated latency is per-direction (100 ms ≈ 200 ms RTT).
+3. Do not rely on dated 2024 Discord claims about transports: check current official transport docs (`PurrTransport` supports UDP, NAT P2P, and free production **PurrRelay** when linked via `PurrServices` on the Player Builds profile; unlinked profiles use the shared dev relay).
 
-## Check a historical problem
+## Editor clones (ParrelSync / Multiplayer Play Mode)
 
-First consult the official changelog of **installed version**:
-https://github.com/PurrNet/PurrNet/blob/release/Assets/PurrNet/CHANGELOG.md
-Then check the old FAQ:
-https://github.com/nmban/Purrnet-Stray_Help/blob/e6140a571228044fe670b500e245f6bb370b2e06/docs/QUICK_REFERENCE.md
-Do not propose a "v1.2.1 fix" as if this bug were still present.
+In Unity Multiplayer Play Mode (MPPM), MPPM roles do not drive PurrNet — connections and roles are controlled by `NetworkManager` Start Flags (or explicit `StartServer`/`StartClient`/`StartHost` calls).
+
+## Checking a historical incident
+
+1. Run `python scripts/historical_issues.py "<SYMPTOM>" --project <PROJECT> --json` and follow `references/historical/triage-playbook.md`.
+2. Check the official changelog for the **installed version**: https://github.com/PurrNet/PurrNet/blob/release/Assets/PurrNet/CHANGELOG.md
+3. Use Stray Help (`docs/changelogs/versions.md`, `docs/QUICK_REFERENCE.md`) only as dated triage hypotheses — never prescribe an old v1.2.x fix as a live bug without current evidence.

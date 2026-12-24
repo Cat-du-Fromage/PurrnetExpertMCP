@@ -1,13 +1,14 @@
-# PredictedModule and Dynamics
+# PredictedModule and dynamic modules
 
-**Source** `client-side-prediction/predicted-modules/README.md`, `predicted-modules/predicted-timer-module.md`, `flow.md`.
+**Sources**: `client-side-prediction/predicted-modules/README.md`, `predicted-modules/predicted-timer-module.md`, `flow.md`.
 
-- `PredictedModule<TState>` integrates a sub-state and a simulation to the identity: delta/history/automatic reconciliation, but snapshot cost and additional simulation.
-- **static** modules created before first tick (typically `LateAwake`): the same **list and order** must be created on ALL peers. Never condition the static roster to own/serve, otherwise `PredictedModuleRosterMismatchException` suspends replication for this identity.
-- Modules **dynamics** created during simulation: existence is itself reconciled. The constructor must be public, first parameter `PredictedIdentity`, other optional parameters; dynamic gameplay parameters in STATE, not only ctor args.
-- `Dispose()` of a dynamic module during simulation triggers the reconciled deletion; `Dispose` of a static is invalid/no-op + error. Callback `onDisposed` to use to clean external references.
-- A dynamic reference cached off STATE can point to an old instance after rollback. Prefer `TryGetModule<T>` / current lookup; check method signatures in package.
-- Not to be confused with classic `NetworkModule`s: they are never created as a list on execution and are not reconciled via history.
+- `PredictedModule` / `PredictedModule<TState>` embeds a modular sub-state and simulation lifecycle (`OnInitialize`, `Setup`, `Simulate`, `LateSimulate`, `UpdateView`, `LateUpdateView`, `OnDisposed`, `onDisposed`) into a `PredictedIdentity` with automatic history, delta packing, and reconciliation — at extra snapshot/CPU/bandwidth cost.
+- **Module lookup API on `PredictedIdentity`**: inspect **`modules`**, **`TryGetModule<T>(out T module)`**, and **`GetModules<T>(...)`** on the current tick rather than caching dynamic module references outside `STATE`.
+- **Built-in `TimerModule`**: `PurrNet.Prediction.TimerModule : PredictedModule<TimerState>` supports automatic or manual ticking via **`new TimerModule(this, manualTick: true)`** (`StartTimer(float)`, `StopTimer(bool silent = false)`, `TickTimer(float, bool autoStopOnDownTick = true)`, `remaining`, `isTimerRunning`, `predictedViewTimer`, `verifiedViewTimer`, `onTimerEnded`, `onPredictedTimerUpdated_View`, `onVerifiedTimerUpdated_View`).
+- **Static modules** created before the first tick (typically in `LateAwake`): must be constructed in the **exact same list and order on every peer**. Never gate static module creation on `isServer` or `isOwner`, or `PredictedModuleRosterMismatchException` halts replication for that identity (`v1.5.0+` replaces static modules on reset re-runs instead of duplicating them).
+- **Dynamic modules** created during `Simulate`: their existence is reconciled across rollbacks. They require a public constructor `(PredictedIdentity identity, optional args)`; store any gameplay-affecting runtime parameters in `STATE`, not solely in constructor fields.
+- Calling `Dispose()` on a dynamic module during simulation performs reconciled removal and invokes `OnDisposed()` / `onDisposed` (use to clear external listeners). Calling `Dispose()` on a static module is invalid.
+- Note: `PredictedModule`'s legacy `world` property is `[Obsolete]` — use `predictionManager`. Do **not** confuse with classic `NetworkModule` (statically declared fields/properties with no rollback history).
 
 ## Tests
-Roster mismatch simulated, dynamic created and deleted during rollback, constructor with unpersistent config, pool, duplicated state and two different FPS clients.
+Roster mismatch detection, `TryGetModule`/`GetModules` across rollbacks, `TimerModule(this, manualTick: true)`, dynamic module create/dispose under rollback, pool reset (`ReleaseStateForPool`), and mismatched client FPS.

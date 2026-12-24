@@ -120,7 +120,7 @@ class V05Tests(unittest.TestCase):
    for d in r['docs']:
     self.assertNotIn('..',Path(d).parts)
  def test_user_report_declares_limits(self):
-  r=(ROOT/'QUALITY_REPORT.md').read_text()
-  self.assertIn('Non exécuté',r)
+  r=(ROOT/'QUALITY_REPORT.md').read_text(encoding='utf-8')
+  self.assertTrue('Not Executed' in r or 'Non exécuté' in r)
   self.assertIn('Unity',r)
 if __name__=='__main__':unittest.main(verbosity=2)

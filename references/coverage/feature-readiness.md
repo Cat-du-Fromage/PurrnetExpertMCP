@@ -1,30 +1,33 @@
-# Functional depth audit v0.6 and residual deficiencies
+# Functional depth audit and residual limitations
 
-**This is not official documentation.** Page Sources: https://purrnet.dev/docs and https://github.com/PurrNet/PurrDocs. Document the difference between (a) a page in the clone, (b) a route that requires it to be opened, (c) an illustrative example, (d) a truly compiled/tested example.
+**This is not official documentation.** Upstream sources: https://purrnet.dev/docs, https://purrnet.dev/free, and https://github.com/PurrNet/PurrDocs (snapshot audited Dec 24, 2026). Always distinguish between (a) a page present in the local PurrDocs clone, (b) a mandatory route that loads it, (c) an illustrative snippet, and (d) code compiled and tested in Unity.
 
-| Famille PurrDocs | Status in v0.6 | Modules de lecture | Limitations of evidence |
+| PurrDocs family | Status | Reading guides | Evidence limitations |
 |---|---|---|---|
-| NetworkManager, auth and sessions | guides fonctionnels | `core/network-manager`, `authentication`, `connection-lifecycle` | auth tests in Unity not performed |
-| Ownership, Network Rules, Visibility | guides + scenarios | `core/ownership-and-rules`, `network-visibility`, `visibility-advanced` | no multi-observation fixtures verified |
-| RPC, Broadcast and Channels | guide + recette | `core/rpc-advanced`, `messaging-and-mtu` | codegen/MTU to be measured by package |
-| Sync Types / Modules | guide + snippets | `core/sync-types`, `sync-recipes` | only educational examples |
-| Transports / platforms | guides | `core/transports*` | Steam/EOS/WebGL not connected here |
-| Spawning, scenes, registries, Addressables | guide + procedures | `core/spawning-and-scenes`, `scene-playbook` | no Unity validation scene |
-| Plug n Play components | 7 guides + selector | `components/` | some rare components (NetworkBones) mainly indexed; no Bench |
-| Serialization / profiling | guides + playbook | `core/serialization*`, `tools/diagnostics` | no IL2CPP/BitPacker validation |
-| PurrDiction INPUT/STATE, rollback, view | Best Practices, guides and recipes | `prediction/*` | no full controller compilation |
-| Prediction physics, hierarchy, modules, policies | Targeted guides and income | `prediction/*` | no jitter/latency simulation |
-| Tools and addons | synthetic guides | `addons/`, `tools/`, `build/` | product/third limitations and evolutionary dependencies |
-| Guides d'exemples, community guides, Made-with | Researchable clones | `references/cache/official-docs` | Untransformed into rules, these are not API specs |
+| NetworkManager, auth, sessions, reconnect & Bots | Functional guides | `core/network-manager`, `authentication`, `connection-lifecycle`, `reconnection-and-late-join`, `tools/diagnostics` | Auth, reconnect, and bot tests in Unity not executed here |
+| Ownership, Network Rules, Visibility | Guides + scenarios | `core/ownership-and-rules`, `network-visibility`, `visibility-advanced`, `visibility-priority` | No multi-observer Unity fixtures compiled |
+| RPC, Broadcast, Channels | Guide + recipes | `core/rpc-and-broadcasts`, `rpc-advanced`, `messaging-and-mtu` | Codegen/MTU must be measured per installed package |
+| Sync Types / Modules | Guide + snippets | `core/sync-types`, `sync-recipes`, `sync-types-decision` | Illustrative snippets only |
+| Transports & platforms (incl. free PurrRelay, Facepunch, EOS) | Guides | `core/transports*`, `addons/hosting-and-samples` | Steam/EOS/WebGL/PurrRelay not live-tested here |
+| Host Migration (MIT/free, `dev.purrnet.host-migration`) | Dedicated core guide + routed docs | `core/host-migration`, `addons/lobby-voice-and-integrations`, `addons/hosting-and-samples`, `dedicated-server` | Multi-client host-loss/handoff not executed in Unity |
+| PurrNet Services & PurrBackend (free in prod, Web games, MCP) | End-to-end workflow guide + routed docs (54 pages) | `addons/purrbackend-services-workflow`, `addons/lobby-voice-and-integrations`, `addons/purrlobby-workflow`, `addons/hosting-and-samples` | Live PurrServices/cloud-code calls not executed here |
+| Spawning, scenes, registries, Addressables | Guide + playbooks | `core/spawning-and-scenes`, `scene-playbook`, `network-assets-addressables` | No Unity validation scene compiled |
+| Plug n' Play components | 7 guides + selector | `components/*` | Rare components (e.g. `NetworkBones`) mostly indexed; no benchmark |
+| Serialization / profiling | Guides + playbook | `core/serialization*`, `tools/diagnostics` | No IL2CPP/BitPacker build validation |
+| PurrDiction INPUT/STATE, rollback, view, scenes | Best Practices, guides & recipes | `prediction/*` | No full predicted controller compiled |
+| Prediction physics, hierarchy, modules, policies, view attachment | Targeted guides & recipes | `prediction/*` | No live jitter/latency simulation |
+| Tools & addons (PurrVoice MIT/free, PurrLobby, Conversion Tool, Dissonance) | Synthetic guides | `addons/*`, `tools/*`, `build/*` | Verify installed package IDs and versions; Studio/House Cat packages are gated |
+| Full game guides, Community guides, Made with PurrNet | Searchable in clone | `references/cache/official-docs` | Reference examples only, not normative API specs |
+| Cheetah (multi-engine, admin-only in PurrDocs GitHub) | Excluded from default Unity PurrNet queries | — | Unlaunched as of Dec 24, 2026; not shown on public sitemap |
 
-## Priority in case of new task
+## Priority for new tasks
 
-1. Identify the item in the official inventory corresponding to the request, **do not choose a recipe by habit**.
-2. Read the guide to the package **and** the official pages routed/versioned, then the close dependencies.
-3. If a feature is only "searchable", see the official page and note the addition to the road, instead of ignoring it.
-4. Check the true signature in the installed Unity package; do not present the snippet of this pack as compiled.
-5. For further coverage, execute `doc_coverage_matrix.py` on the actual clone and prioritize the `technical-searchable-not-mandatory` that relate to the project tasks.
+1. Identify the official PurrDocs section matching the request; **do not pick a recipe by habit**.
+2. Read the local guide **and** the routed/versioned official pages, then check adjacent dependencies.
+3. If a feature is only searchable in the clone, read the official page and consider adding a route rather than ignoring it.
+4. Verify exact signatures in the installed Unity package (`get_purrnet_api` / `find_api.py`); never present skill snippets as compiled proof.
+5. Run `python scripts/doc_coverage_matrix.py` on the refreshed clone and prioritize `technical-searchable-not-mandatory` pages relevant to user tasks.
 
-## Limitations structurantes
+## Structural limitations
 
-The automatic triggering depends on the agent and its skill catalog. The `description` frontmatter, project hooks and `trigger_probe.py` provide ** best and locally testable triggers**, but no absolute guarantee of invocation. Activation tests with agent remain to be performed (see `evals/AGENT_ACTIVATION_TEST_PLAN.md`).
+Automatic skill triggering depends on the host agent and its skill catalog. The `description` frontmatter, project instructions, and `trigger_probe.py` are **locally testable proxies**, not guarantees of spontaneous invocation. Real-agent activation tests remain to be run (see `evals/AGENT_ACTIVATION_TEST_PLAN.md`).

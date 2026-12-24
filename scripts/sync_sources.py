@@ -34,7 +34,7 @@ def git(*args: str, cwd: Path | None = None, timeout: int = GIT_TIMEOUT) -> str:
 
 def safe_target(target: Path) -> Path:
     target = target.expanduser().resolve()
-    if target == ROOT or target == ROOT.parent or target == Path.home() or target == Path('/'):
+    if target == ROOT or target == ROOT.parent or target == Path.home() or target == target.parent:
         raise ValueError("Unsafe documentation cache path")
     if target.exists() and not target.is_dir():
         raise ValueError("Output already exists and is not a directory")

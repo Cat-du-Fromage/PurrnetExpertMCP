@@ -1,15 +1,15 @@
-# Spawning client, server validation and persistent objects
+# Client spawning, server validation, and DontDestroyOnLoad persistence
 
-**Official source**: `systems-and-modules/network-identity/spawning-and-despawning/client-spawning-validation.md`, `systems-and-modules/network-identity/dont-destroy-on-load.md`, `systems-and-modules/network-manager/network-rules.md`.
+**Official sources**: `systems-and-modules/network-identity/spawning-and-despawning/client-spawning-validation.md`, `systems-and-modules/network-identity/dont-destroy-on-load.md`, `systems-and-modules/network-manager/network-rules.md`.
 
-## When to use and when to avoid it
+## When to use client spawn validation
 
-- If the rules allow the Spawn client, **record a server validator** for prefabs, quotas and permissions. Do not consider the fact that an object is observed as proof of authorization.
-- If only the servers are spawning, keep the Intent validation on the server side (RPC, command, INPUT); do not add a useless client spawn validator.
-- `SpawnPacket` can represent a **partial creation** of identities: `TryGetRawPrefab` confirms simple creation before giving the prefab. Reject or explicitly treat partial packages according to design; do not interpret them as a simple guaranteed prefab.
-- The `Network Rules` have several presets: `Unsafe` is useful for prototypes **unreliable**, `ServerStrict` for authoritative server, `ServerOwner` as compromise. The exact names must be checked in the installed package.
+- When `NetworkRules` permit client spawning (`SpawnRules.spawnAuth`), **register a server `onClientSpawnValidate` validator** enforcing prefab allowlists, quotas, and permissions. Observation is not authorization.
+- When only the server spawns objects, validate intent in server RPCs/INPUT instead of adding an unused client spawn validator.
+- A `SpawnPacket` can represent a **partial** hierarchy creation: `packet.TryGetRawPrefab(manager, out var prefab)` succeeds for simple prefab spawns. Explicitly reject or handle partial packets rather than assuming every packet maps to a single prefab.
+- **`NetworkRules` built-in presets**: `ServerStrict` (authoritative server), `ServerOwner` (balanced server/owner), `Unsafe` (untrusted prototyping only), `Unsafe-HostMigration` (host migration preset), and `Unsafe-Persistent` (persistent objects/scenes preset). Verify active preset and `SpawnRules` (`autoSpawnOnInstantiate`, `autoSpawnOnInstantiateAsync`, `cleanupSpawnedObjects`, `despawnIfOwnerDisconnects`).
 
-## Official example adapted — minimum validator, NOT production
+## Minimal validator sketch (adapted from docs, not compiled in Unity, not production-ready)
 
 ```csharp
 using PurrNet;
@@ -37,26 +37,24 @@ public sealed class BasicSpawnGate : MonoBehaviour
         if (!packet.TryGetRawPrefab(manager, out var prefab))
             return false;
 
-        // Check the allowlist, quota, player permissions, scene and gameplay rules before accepting a spawn.
+        // Enforce allowlist, per-player quota, permissions, scene, and gameplay rules before returning true.
         return false;
     }
 }
 ```
 
-**Important**: it is a *signature sketch*, not a ready-to-paste solution: no client spawn passes until the permission policy is implemented. You must verify in Unity that `onClientSpawnValidate` exists on the version actually installed. Examples of the official documentation allow any simple prefab: this is not a sufficient security policy.
+This sketch denies all spawns until you implement your allowlist/quota rules.
 
-## `DontDestroyOnLoad` and Not Spawned
+## `DontDestroyOnLoad` (DDOL) and "Not Spawned"
 
-- A `NetworkIdentity` moved to the DDOL scene must be moved there **before starting the network**, for example during `Awake` according to the doc.
-- If the `NetworkManager` does not reside itself in the DDOL scene, activate `NetworkRules.alwaysIncludeDontDestroyOnLoadScene` in the stage rules. Otherwise the persistent object can display **Not Spawned**.
-- Additive scene deletion and reconnection require specific tests: do not duplicate a NetworkManager and do not persist two copies of the same identity.
+- Move a persistent `NetworkIdentity` into the DDOL scene **before the network starts** (e.g., in `Awake`).
+- If `NetworkManager` itself is not in the DDOL scene, enable **`alwaysIncludeDontDestroyOnLoadScene`** in `NetworkRules` → Scene Rules (`NetworkSceneRules.alwaysIncludeDontDestroyOnLoadScene`, queried via `NetworkRules.ShouldAlwaysIncludeDontDestroyOnLoadScene()`). Otherwise DDOL identities remain **Not Spawned**.
+- Test additive scene unloads, scene transitions, and reconnects to ensure no duplicate `NetworkManager` or duplicate persistent identities.
 
-## Validation observable
+## Observable verification
 
-1. Authorized client: registered prefab and valid quota; both clients see the object.
-2. Unauthorized client: the server refuses the package, the locally speculative object disappears, no persistent data leaks.
-3. Partial Spawn: explicitly designed behavior (refusal or treatment), without crash.
-4. Change of scene: DDOL identity always `spawned`, no duplicate; reverse test with DDOL rule disabled.
-5. Reconnect/late join: durable condition and correct observations.
-
-**Compilation status**: adapted example of the doc, not compiled with Unity in this pack.
+1. Authorized client: allowlisted prefab within quota spawns on both clients.
+2. Unauthorized client: server rejects packet, client speculative object is removed, no state leaks.
+3. Partial `SpawnPacket`: handled or rejected cleanly without exceptions.
+4. Scene transition: DDOL identity stays spawned with no duplicates; verify reverse case when `alwaysIncludeDontDestroyOnLoadScene` is off.
+5. Reconnect and late join: durable state and observers stay consistent.

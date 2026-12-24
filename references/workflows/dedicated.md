@@ -1,31 +1,31 @@
-# Workflow C — Host/client to dedicated server
+# Workflow C — Host/Client to Dedicated Server
 
-## Livrable cible
+## Target deliverable
 
-A **server process without local client** starts, generates its world and has authoritative systems. Two DISTANT clients load the scene, play and recover state mutations. The test is not validated by a simple `Connected` event.
+A **headless server process without a local client** starts cleanly, initializes its authoritative world, and runs game systems. Two REMOTE clients load the scene, play, and receive authoritative state mutations. A bare `Connected` log does not validate the workflow.
 
-## Phase D0 — Audit of the existing project
+## Phase D0 — Audit the existing project
 
-`python scripts/audit_dedicated_readiness.py <PROJECT> --json`; then manually check the finds. Inspect all scenes and NetworkManager, Start Server/Client Flags, transports (UDP/WebTransport/Composite), port and `Application.targetFrameRate`; search `isHost`, `StartHost`, `[ObserversRpc]`, `[TargetRpc]`, `runLocally`, `StartClient`, `clientState`, `OnSpawned(bool asServer)`, `Camera.main`, audio, `Input.*`, client-only components. Search scripts that trigger `StartServer()` or `StartClient()` twice. No static results are enough to conclude.
+Run `python scripts/audit_dedicated_readiness.py <PROJECT> --json`, then manually verify every finding. Inspect all scenes and `NetworkManager`, Start Server/Client flags, transports (UDP/WebTransport/Composite), ports, and `Application.targetFrameRate` (note: PurrNet `v1.12.1+` sets `Application.targetFrameRate` to tick rate on server builds automatically — verify rather than assuming unset). Search for `isHost`, `StartHost`, `[ObserversRpc]`, `[TargetRpc]`, `runLocally`, `StartClient`, `clientState`, `OnSpawned(bool asServer)`, `Camera.main`, audio, `Input.*`, and client-only components. Check for scripts invoking `StartServer()` or `StartClient()` twice. Static checks alone never prove readiness.
 
-## Phase D1 — Adapt Without rewriting the scenes
+## Phase D1 — Adapt without rewriting scenes
 
-- **Preserve the Editor/host+clone cycle** as long as the user does not want to replace it; avoid changing all the start flags of a scene for a dedicated test.
-- A single maintainer triggers the server; do not start a local host/client in the dedicated process.
-- Any score logic, seed, spawn or round conditioned by `isHost` must work on `isServer` without a local client.
-- An ordinary `[ObserversRpc]` may not execute its own body on dedicated. If it initializes the server, separate server initialization and diffusion, OR examine `runLocally: true` after checking the signature and semantics.
-- Disable/avoid camera/IU/audio/Unity Input server-side dependencies; do not remove the collision/physics logic useful on dedicated.
-- Network settings: binding the server on its interface, port **internal**; client to external address and port, compatible protocols. **Do not copy the default ports of the Edgegap template** into a generic project.
-- `StartClient()` is asynchronous: do not interpret its initial state `Disconnected` as immediate failure.
+- **Preserve the Editor host + clone workflow** unless the user asks to replace it; avoid breaking local testing flags when adding dedicated support.
+- Keep a single authoritative server bootstrapper; never start a local client inside the dedicated process.
+- Any scoring, seed, spawn, or round logic gated on `isHost` must run under `isServer` without a local client.
+- A standard `[ObserversRpc]` will not run its body on a headless dedicated server. If it initializes server state, split server initialization from client broadcast, or evaluate `runLocally: true` after checking exact installed signatures and semantics.
+- Guard or strip camera, UI, audio, and Unity Input dependencies on the server without removing server-side physics or collision logic.
+- Network configuration: bind the server to its internal interface/port and connect clients to the external address/port with matching transport protocols. **Do not copy Edgegap template ports** into a generic self-hosted project.
+- `StartClient()` is asynchronous: do not treat an initial `Disconnected` state as an immediate connection failure.
 
-## Phase D2 — Validation locale
+## Phase D2 — Local validation
 
-1. Unity compiles a Linux Dedicated Server build (or dedicated target), all necessary scenes in Build Settings.
-2. The server starts ONLY, loads the world and logs its port, an authoritative timer/score/resource exists before the first connection.
-3. Two clients (separate buildings, not just clone Editor) join with a configurable address/port; world initialization, score, controlled interaction.
-4. A client is refused for an unauthorized transfer; late join recovers status/synchronization.
-5. Logout and stop clean, timeout and log; if cloud host, check corresponding lifecycle.
+1. Compile a Linux Dedicated Server build (or target dedicated build) with all required scenes included in Build Settings.
+2. Start the server alone; verify it logs its listening port and creates authoritative world state (timer/score/resources) before the first client connects.
+3. Join with two clients (separate builds, not only Editor clones) using configurable address/port; verify world sync, scoring, and authoritative interactions.
+4. Confirm unauthorized client actions are rejected and late joiners recover full replicated state.
+5. Verify clean disconnect, server shutdown, timeouts, and logs (plus Bandwidth Profiler / `StatisticsManager` server FPS under load).
 
-## Phase D3 — Handoff cloud
+## Phase D3 — Cloud handoff
 
-If the target is Edgegap, **fall to `edgegap-purrnet`** for Docker/SDK/plugin/credentials/ cloud port/matchmaker and run the steps in `edgegap-handoff.md`. Do not assume that its tested sample proves the user project's compilation. WebGL requires a browser transport, to be checked and tested directly.
+If deploying to Edgegap, **hand off to `edgegap-purrnet`** for Docker, SDK, plugin, credentials, cloud port mapping, and matchmaker setup, following `edgegap-handoff.md`. Do not assume an external sample proves the user project compiles. WebGL targets require a browser-compatible transport tested directly in browser builds.

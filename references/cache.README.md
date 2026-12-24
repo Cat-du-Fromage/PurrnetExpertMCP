@@ -1,22 +1,21 @@
-# Official documentation PurrDocs (optional cache)
+# Official PurrDocs Cache (Optional)
 
-This cache folder ** is not included in the archive**. For a complete Markdown copy that can be used offline, run:
+This cache folder **is not included in distributed archives**. For a complete offline Markdown copy, run:
 
 ```bash
 python scripts/sync_sources.py
 python scripts/docs_catalog.py coverage
 ```
 
-The script clones **all** the `PurrNet/PurrDocs` repository on `references/cache/official-docs/` and creates a `docs-index.json` indicating the exact commit. The original syntheses in `references/*.md` remain available even without syncing. Do not republish this cache without checking the rights.
+The script clones the full `PurrNet/PurrDocs` repository into `references/cache/official-docs/` and writes `docs-index.json` with the exact commit SHA and file hashes. The skill guides under `references/` remain usable even without syncing. Do not redistribute this cache without reviewing upstream licensing.
 
-Set `PURRNET_DOCS_DIR` on the absolute path of the clone allows you to share the same cache between the installed copies of the skill and the MCP. The server builds its SQLite database next to the inventory with `uv run purrnet-expert-cache index` from the repository. The skills scripts read the Markdown directly.
+Setting `PURRNET_DOCS_DIR` to the absolute path of the checkout lets installed skill copies and the MCP server share the same cache. Build the SQLite FTS5 index beside the inventory from this repository with `uv run --no-sync purrnet-expert-cache index`. Skill scripts read the Markdown checkout directly.
 
-
-## Archive Stray Help (opt-in, distincte de PurrDocs)
+## Stray Help Archive (Opt-In, Separate from PurrDocs)
 
 ```bash
 python scripts/sync_stray_archive.py
 python scripts/search_stray_archive.py 'NetworkTransform' --limit 8
 ```
 
-This script downloads locally **the exact historical commit** from `nmban/Purrnet-Stray_Help`, without overwriting the files and without republishing it. Discord responses are historical, non-normative and potentially sensitive; see only a few extracts useful for diagnosis. The `references/cache/` folder is ignored by Git and **excludes all ZIP** from the skill.
+This script downloads the pinned historical commit from `nmban/Purrnet-Stray_Help` locally without overwriting tracked files or redistributing it. Discord transcripts are historical, non-normative, and potentially sensitive; inspect only small excerpts for diagnostic hypotheses. `references/cache/` is Git-ignored and excluded from release archives.

@@ -1,13 +1,24 @@
-# Network Visibility and interest management
+# Network Visibility, interest management, and NetworkLOD
 
-**Official source**: `systems-and-modules/network-manager/network-visibility/README.md`, `visibility-rules.md`, `whitelist-and-blacklist.md`, `distance-condition.md`, `using-the-visibility.md`.
+**Official sources**: `systems-and-modules/network-manager/network-visibility/{README.md,visibility-rules.md,whitelist-and-blacklist.md,distance-condition.md,using-the-visibility.md}` and `Runtime/Components/NetworkLOD/NetworkLOD.cs`.
 
-- The server determines **by player and by NetworkIdentity** who watches the object. No observer = object absent from this player, therefore no RPC/state of this object.
-- The rules of a rule-set are combined in **OR**: only one authorization is sufficient; the object is masked without a rule (except for exceptions). Never interpret multiple rules as an implied ET.
-- White/black lists are evaluated before the rules; the owner retains visibility according to the documented contract. Check the exact order on the `README.md` page.
-- Visibility may differ between several network components on the same GameObject. It remains present as long as at least one component is visible. Observation callbacks may be specific to the component or object.
-- `CanSee` and the evaluation are **server only**; shared rules should not maintain an object-specific state. Promote low `complexity` on inexpensive rules.
-- Do not confuse visibility filtering (optimization/confidentiality of objects) with `ownerOnly` (confidentiality of a module) or visibility **PurrDiction** (`references/prediction/visibility-and-interactions.md`).
+## Observer Visibility (`NetworkVisibility`)
+- The server decides **per player and per `NetworkIdentity`** who observes an object. When a player stops observing an identity, the object **despawns on that client** and receives zero RPCs or sync updates (calling an instance `[TargetRpc]` to a non-observer logs an error).
+- Rules inside a `NetworkVisibilityRuleSet` (`DistanceRule` defaults: **`Distance = 30`**, **`Dead Zone = 5`**; `AlwaysVisibleRule`; `NoVisibilityRule`; custom `NetworkVisibilityRule`) combine with **OR** (any rule returning `true` allows visibility; an empty rule set hides non-owners). Never assume AND.
+- Evaluation order (`VisilityV2.cs`): hidden parent → whitelist (`WhitelistPlayer`) → blacklist (`BlacklistPlayer`) → no rule set (visible) → owner (visible) → rule set `CanSee` (OR). See `visibility-priority.md` for full table and `OnEarlySpawn` / `Children Inherit` caveats.
+- Trigger manual re-evaluation via `identity.EvaluateVisibility()`, `identity.EvaluateVisibility(player)`, or `HierarchyFactory.EvaluateVisibilityForPlayer(player)`. Note: calling `EvaluateVisibility()` on a child evaluates using `NetworkManager`'s global rule set (not an inherited parent override), and whitelist/blacklist entries on an identity bypass `Children Inherit`.
+
+## Observer Visibility vs `NetworkLOD`
+
+| Dimension | Observer Visibility (`NetworkVisibilityRule` / `DistanceRule`) | `NetworkLOD` (`NetworkLOD` + `NetworkLODProfile` + `ILODScheduler`) |
+| --- | --- | --- |
+| **Effect on remote client** | **Spawns / despawns** the object for that observer | Keeps object spawned; **throttles send rate** by distance tier |
+| **Observer membership** | Adds / removes observers (`OnObserverAdded` / `OnObserverRemoved`) | **Never changes observer membership or visibility** |
+| **Server API** | `EvaluateVisibility()`, `WhitelistPlayer`, `BlacklistPlayer`, `CanSee` | `GetTier(PlayerID)` (0 = full detail, always 0 for owner), `IsCulled(PlayerID)`, `ShouldSendToPlayer(PlayerID)` |
+| **Built-in component support** | Enforced automatically for all `NetworkIdentity` / Sync Types / RPCs | **Caveat**: not yet consumed by built-in components (`NetworkTransform`, etc.); currently opt-in for **custom sync code** querying `ShouldSendToPlayer`/`GetTier` |
+| **Best fit** | Fog of war, anti-maphack confidentiality, hard distance culling, private rooms | Custom high-entity sync loops wanting tiered update rates without despawning |
+
+- **Do not confuse** with `ownerOnly` (filters a single `NetworkModule` to the owner) or PurrDiction `PredictedVisibility` (`PredictionManager.HideFrom`/`ShowTo`/`ResetVisibility`/`AcquireVisibility`).
 
 ## Tests
-Two teams and three players at different distances, white/black list, transfer of owner, addition/deletion of observer, late join. Check data/RPC absence for the unauthorized player, not only made hidden.
+Two teams and three players at varying distances, `WhitelistPlayer`/`BlacklistPlayer` in `OnEarlySpawn`, `NetworkLOD` custom sync tiers + owner tier-0 check, ownership transfer, observer add/remove, and late join. Confirm hidden clients receive no data or RPCs.

@@ -59,6 +59,7 @@ def main(argv=None):
     for agent,dest,same,guidance,_,_ in plan:
         print(f"{'INSTALL' if opt.apply else 'DRY RUN'} {agent}: {dest}"+(' (already source)' if same else ''))
         if guidance:print(f"{'UPDATE' if opt.apply else 'DRY RUN'} project activation: {guidance}")
+    print('NOTE: PurrNet Expert MCP server configuration is separate; see docs/installation.md and docs/claude.mcp.example.json.')
     if not opt.apply:return 0
     stamp=datetime.datetime.now(datetime.timezone.utc).strftime('%Y%m%dT%H%M%SZ')
     for agent,dest,same,guidance,old,new in plan:

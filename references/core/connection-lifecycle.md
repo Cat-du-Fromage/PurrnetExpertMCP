@@ -1,15 +1,18 @@
-# Life cycle connection/player/observation
+# Connection, player, scene, observation, and host-migration lifecycle
 
-**Official source**: `systems-and-modules/network-manager/connection-and-player-events.md`, `network-manager/authentication.md`, `network-identity/networkbehaviour.md`.
+**Official sources**: `systems-and-modules/network-manager/connection-and-player-events.md`, `network-manager/authentication.md`, `network-identity/networkbehaviour.md`, `systems-and-modules/bots.md`, `systems-and-modules/host-migration/events-and-state.md`.
 
 ## Sequence and callbacks
-1. Transport condition : `onServerConnectionState` / `onClientConnectionState` (`Connecting`, `Connected`, `Disconnecting`, `Disconnected`). No `PlayerID` guaranteed yet.
-2. Accepted authentication: `onPlayerJoined(PlayerID, bool isReconnect, bool asServer)`. `isReconnect` indicates that an identifier already seen in the session returns, not that its world is automatically restored.
-3. Scenes: `onPlayerLoadedScene` / `onPlayerUnloadedScene`; wait for relevant loading before assuming a ready stage object. Listen to the documented client/server side.
-4. Observation: callbacks `OnObserverAdded` / `OnObserverRemoved`, server side; replication status per player. Useful for late join and targeted initial payload.
-5. `onPlayerLeft`: Clean the state according to reconnection/persistence strategy, without deleting a session that can be recovered by mistake.
+1. **Transport state**: `onServerConnectionState` / `onClientConnectionState` (and static `NetworkManager.onAnyServerConnectionState` / `onAnyClientConnectionState`) emit `Connecting`, `Connected`, `Disconnecting`, `Disconnected`. No `PlayerID` is guaranteed yet. Note: `networkManager` is **`null`** in `NetworkBehaviour.Awake()` — subscribe in parameterless `OnSpawned()` (or after manager start) and unsubscribe in `OnDespawned()`.
+2. **Authentication & Bots**: On denial, `onAuthenticationDenied(Connection, DenialKind, ByteData?)` fires. On success, `onPlayerJoined(PlayerID player, bool isReconnect, bool asServer)` fires (plus `onLocalPlayerReceivedID(PlayerID)` locally). **Bots** created via `playerModule.CreateBot()` also trigger `onPlayerJoined` with `player.isBot == true` — filter `if (player.isBot)` where human clients are expected. `isReconnect` signals a returning cookie-matched `PlayerID`, not automatic custom-state recovery.
+3. **Scenes**: `onPlayerJoinedScene(PlayerID, SceneID, bool asServer)` reports membership; **`onPlayerLoadedScene(PlayerID, SceneID, bool asServer)`** reports load completion (paired with `onPlayerUnloadedScene` / `onPlayerLeftScene`). Wait for `onPlayerLoadedScene` before assuming scene objects exist on that client.
+4. **Observation**: `OnObserverAdded(PlayerID[, bool isSpawner])` / `OnObserverRemoved(PlayerID)` run server-side per `NetworkIdentity` to track replication per player.
+5. **Disconnect, kick, & host migration**:
+   - `onClientDisconnected(ClientDisconnectInfo)` (`v1.26.0+`) exposes `connection`, `reason`, `wasLocalRequest`, and **`wasKicked`** (triggered by `NetworkManager.KickPlayer(PlayerID)`).
+   - `onPlayerLeft(PlayerID player, bool asServer)` cleans up per `NetworkSceneRules.sceneCleanupModeOnDisconnect` (`Off`, `OnlineOnly`, `All`).
+   - During host migration, track `onHostMigrationPlayerReturned`, `onHostMigrationPlayerDeparted`, `onHostMigrationRosterSettled`, `isPromotedHost`, and `isTranferingToNewServer` (exact PurrNet spelling). See `host-migration.md` & `reconnection-and-late-join.md`.
 
-**Host lifecycle**: `asServer` can cause two distinct paths, one for server and one for client; explicitly check the role. Subscribe at the documented lifecycle point, such as `OnSpawned`, and unsubscribe symmetrically. Keep delegate references so handlers can be removed.
+**Host lifecycle**: `bool asServer` callbacks fire twice on a listen host (once server, once client). Use parameterless `OnSpawned()` for one-time subscriptions or branch explicitly on `asServer`, and unsubscribe symmetrically.
 
 ## Validation
-Cookie reconnection, late join, scene change, win/lose visibility, host/dedicated, disconnection while loading. Measure the actual order of events in logs and keep consistent identifiers.
+Cookie reconnection, server kick (`wasKicked`), bots (`isBot`), late join, scene transitions, visibility gain/loss, host vs dedicated server, host migration, and mid-load disconnect.

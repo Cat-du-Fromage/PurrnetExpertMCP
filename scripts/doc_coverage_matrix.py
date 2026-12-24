@@ -16,7 +16,7 @@ from purrnet_common import docs_checkout
 ROOT=Path(__file__).resolve().parents[1]
 ROUTES=ROOT/'references/task-routes.json'
 DOCS=docs_checkout(ROOT)
-TECH=('systems-and-modules/','client-side-prediction/','plug-n-play-components/','tools/','integrations/','addons/','guides/','getting-started/','game-server-hosting/','terminology/')
+TECH=('systems-and-modules/','client-side-prediction/','plug-n-play-components/','tools/','integrations/','addons/','guides/','getting-started/','game-server-hosting/','terminology/','services/')
 # High-risk pages checked for a *mandatory topical route* when docs are synced.
 # This is NOT the complete official documentation; all other files remain in the inventory.
 CRITICAL_DOCS = (
@@ -27,8 +27,10 @@ CRITICAL_DOCS = (
     'client-side-prediction/predicted-visibility.md',
     'client-side-prediction/multi-identity-interactions.md',
     'client-side-prediction/predicted-hierarchy.md',
+    'client-side-prediction/scenes.md',
     'client-side-prediction/built-in-components/predicted-identity-spawner.md',
     'client-side-prediction/built-in-components/predicted-physics-callbacks.md',
+    'client-side-prediction/built-in-components/predicted-view-attachment.md',
     'client-side-prediction/disposable-collections.md',
     'systems-and-modules/network-identity/spawning-and-despawning/client-spawning-validation.md',
     'systems-and-modules/network-identity/dont-destroy-on-load.md',
@@ -41,16 +43,23 @@ CRITICAL_DOCS = (
     'systems-and-modules/code-stripping.md',
     'systems-and-modules/bitpacker-serialization/async-serialization-packing.md',
     'systems-and-modules/transports/simulating-latency.md',
+    'systems-and-modules/host-migration/README.md',
+    'systems-and-modules/host-migration/getting-started.md',
     'plug-n-play-components/network-transform/adaptive-sync.md',
+    'services/backend/README.md',
+    'services/backend/getting-started.md',
+    'getting-started/troubleshooting.md',
 )
 
 NONTECH=('made-with-purrnet/','full-game-guides/','community-guides/','readme/','introduction/')
+PRELAUNCH=('cheetah/',)
 
 def classify(files,rules):
     routed={p for r in rules for p in r['docs']}
     entries=[]
     for path in sorted(files):
         if path in routed:status='mandatory-on-routed-task'
+        elif path.startswith(PRELAUNCH):status='prelaunch-non-unity-searchable'
         elif path.startswith(TECH):status='technical-searchable-not-mandatory'
         elif path.startswith(NONTECH):status='examples-or-background-searchable'
         else:status='general-searchable'
@@ -59,6 +68,7 @@ def classify(files,rules):
     missing=sorted(routed-listed)
     critical_unrouted=sorted(set(CRITICAL_DOCS)&listed-routed)
     return {'total':len(entries),'routed':sum(e['explicitly_routed'] for e in entries),
+            'prelaunch':[e['page'] for e in entries if e['status']=='prelaunch-non-unity-searchable'],
             'unrouted_technical':[e['page'] for e in entries if e['status']=='technical-searchable-not-mandatory'],
             'missing_routed_pages':missing,'critical_unrouted':critical_unrouted,'entries':entries}
 
@@ -78,7 +88,7 @@ def main():
     if a.json_out:
         a.json_out.parent.mkdir(parents=True,exist_ok=True)
         a.json_out.write_text(json.dumps(report,ensure_ascii=False,indent=2)+'\n',encoding='utf8')
-    print(f"PurrDocs {report['total']} pages; {report['routed']} required on a route; {len(report['unrouted_technical'])} technical pages searchable but not forced; {len(report['missing_routed_pages'])} expected routed docs missing; {len(report['critical_unrouted'])} critical pages not mandatory")
+    print(f"PurrDocs {report['total']} pages; {report['routed']} required on a route; {len(report['unrouted_technical'])} technical pages searchable but not forced; {len(report['prelaunch'])} prelaunch (cheetah) pages isolated; {len(report['missing_routed_pages'])} expected routed docs missing; {len(report['critical_unrouted'])} critical pages not mandatory")
     for q in report['missing_routed_pages'][:20]:print('MISSING',q)
     for q in report['unrouted_technical'][:15]:print('UNROUTED TECH',q)
     for q in report['critical_unrouted']:print('CRITICAL UNROUTED',q)

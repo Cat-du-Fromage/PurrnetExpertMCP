@@ -16,52 +16,119 @@ from purrnet_common import docs_checkout, parse_version, satisfies
 HERE=Path(__file__).resolve().parents[1]
 CACHE=docs_checkout(HERE)
 FRONT=re.compile(r'^---\s*\n([\s\S]*?)\n---',re.M)
-MARKER=re.compile(r'{%\s*version\s+range=["\']([^"\']+)["\']\s*%}')
-ENDMARKER=re.compile(r'{%\s*endversion\s*%}')
+MARKER=re.compile(r'^\s*{%\s*version\s+range=["\']([^"\']+)["\']\s*%}\s*$')
+ENDMARKER=re.compile(r'^\s*{%\s*endversion\s*%}\s*$')
+FENCE=re.compile(r'^ {0,3}(`{3,}|~{3,})(.*)$')
+SHA=re.compile(r'[0-9a-fA-F]{40}')
+
+
+def _read_json(path:Path):
+    try:
+        data=json.loads(path.read_text(encoding='utf-8-sig'))
+        return data if isinstance(data,dict) else {}
+    except (OSError,ValueError):
+        return {}
+
 
 def detect(project:Path,package):
-    """Fail closed when installed sources disagree without an exact lock version.
+    """Fail closed when installed sources disagree or lack manifest/lock activation.
 
     Unity may retain stale PackageCache and example Assets packages simultaneously;
-    picking the first package.json would silently bless the wrong API version.
+    picking an unreferenced PackageCache entry would silently bless the wrong API version.
     """
     name='dev.purrnet.purrdiction' if package=='prediction' else 'dev.purrnet.purrnet'
-    paths=[project/'Assets'/('PurrDiction' if package=='prediction' else 'PurrNet')/'package.json']
-    for root in (project/'Packages',project/'Library'/'PackageCache'):
-        if root.is_dir():paths.extend(root.glob('*/package.json'))
-    found=[]
-    for path in sorted(set(paths)):
-        try:data=json.loads(path.read_text(encoding='utf8'))
-        except (OSError,ValueError):continue
-        if data.get('name')==name and parse_version(data.get('version')):
-            found.append((data['version'],str(path.relative_to(project))))
-    lock=project/'Packages'/'packages-lock.json';locked=None
-    try:
-        data=json.loads(lock.read_text(encoding='utf8'))['dependencies'].get(name,{})
-        if parse_version(data.get('version')):locked=data['version']
-    except (OSError,ValueError,KeyError,TypeError):pass
+    manifest=_read_json(project/'Packages'/'manifest.json').get('dependencies',{})
+    manifest=manifest if isinstance(manifest,dict) else {}
+    lock_deps=_read_json(project/'Packages'/'packages-lock.json').get('dependencies',{})
+    lock_deps=lock_deps if isinstance(lock_deps,dict) else {}
+    requested=manifest.get(name)
+    lock_entry=lock_deps.get(name) if isinstance(lock_deps.get(name),dict) else {}
+    declared=requested is not None or bool(lock_entry)
+    lock_source=lock_entry.get('source')
+    locked=lock_entry.get('version') if lock_source!='git' and parse_version(lock_entry.get('version')) else None
+    lock_hash=lock_entry.get('hash')
+    revision=lock_hash.lower() if lock_source=='git' and isinstance(lock_hash,str) and SHA.fullmatch(lock_hash) else None
+
+    embedded=[]; assets=[]; cached=[]
+    for origin,paths in (
+        ('embedded',list((project/'Packages').glob('*/package.json')) if (project/'Packages').is_dir() else []),
+        ('assets',[project/'Assets'/('PurrDiction' if package=='prediction' else 'PurrNet')/'package.json']),
+        ('cache',list((project/'Library'/'PackageCache').glob('*/package.json')) if (project/'Library'/'PackageCache').is_dir() else []),
+    ):
+        for path in sorted(set(paths)):
+            if not path.is_file():continue
+            data=_read_json(path)
+            if data.get('name')==name and parse_version(data.get('version')):
+                item=(data['version'],str(path.relative_to(project)),path.parent)
+                if origin=='embedded':embedded.append(item)
+                elif origin=='assets':assets.append(item)
+                else:cached.append(item)
+
+    if embedded or assets:
+        found=embedded+assets
+    elif not declared:
+        if cached:
+            return None,'INACTIVE: residual Library/PackageCache without manifest or lockfile activation'
+        return None,None
+    else:
+        found=cached
+        if revision and found:
+            resolution=_read_json(project/'Library'/'PackageManager'/'projectResolution.json').get('outputs',{})
+            locator=lock_entry.get('version')
+            matched=[]
+            if isinstance(resolution,dict) and isinstance(locator,str) and (requested is None or requested==locator):
+                loc_ref=locator.rpartition('#')[2].lower() if '#' in locator else ''
+                if not (SHA.fullmatch(loc_ref) and loc_ref!=revision):
+                    rec=resolution.get(f'{name}@{locator}')
+                    if isinstance(rec,dict) and rec.get('name')==name and rec.get('source')=='git' and isinstance(rec.get('resolvedPath'),str):
+                        try:res_path=Path(rec['resolvedPath']).resolve()
+                        except OSError:res_path=None
+                        if res_path is not None:
+                            matched=[x for x in found if x[2].resolve()==res_path and x[0]==rec.get('version')]
+            if not matched:
+                tagged={x[1]:suf for x in found if re.fullmatch(r'[0-9a-f]{7,40}',suf:=x[2].name.rpartition('@')[2].lower())}
+                by_rev=[x for x in found if revision.startswith(tagged.get(x[1],'unmatched'))]
+                matched=by_rev or [x for x in found if x[1] not in tagged]
+            found=matched
+            if not found:
+                return None,'UNVERIFIED: cached sources do not match resolved Git revision'
+        elif lock_source=='git' and not revision:
+            return None,'UNVERIFIED: Git lockfile entry has no resolved commit hash'
+
     if locked:
         agreeing=[x for x in found if x[0]==locked]
         if agreeing:return agreeing[0][0],agreeing[0][1]+' (lock matched)'
-        if found:return None,'AMBIGUOUS: lock version '+locked+' conflicts with local sources '+','.join(sorted(set(v for v,_ in found)))
+        if found:return None,'AMBIGUOUS: lock version '+locked+' conflicts with local sources '+','.join(sorted(set(v for v,_,_ in found)))
         return locked,'Packages/packages-lock.json (source not available: verify SHA)'
-    unique=sorted(set(v for v,_ in found))
-    if len(unique)==1:return found[0]
+    unique=sorted(set(v for v,_,_ in found))
+    if len(unique)==1:return found[0][0],found[0][1]
     if len(unique)>1:return None,'AMBIGUOUS: multiple local source versions '+','.join(unique)
     return None,None
 
 def gate_ranges(md):
     found=[]
+    lines=md.splitlines()
+    first_line=1
     front=FRONT.match(md)
     if front:
         f=re.search(r'^version:\s*["\']?([^\n"\']+)',front[1],re.M)
         if f:found.append({'scope':'page','line':1,'range':f[1].strip()})
-    for m in MARKER.finditer(md):
-        remainder=md[m.end():]
-        end=ENDMARKER.search(remainder)
-        end_offset=m.end()+end.end() if end else len(md)
-        found.append({'scope':'block','line':md.count('\n',0,m.start())+1,
-                      'end_line':md.count('\n',0,end_offset)+1,'range':m[1]})
+        first_line=md.count('\n',0,front.end())+2
+    fence=''
+    stack=[]
+    for number,line in enumerate(lines[first_line-1:],first_line):
+        if match:=FENCE.match(line):
+            ticks=match[1]
+            if not fence:fence=ticks
+            elif ticks[0]==fence[0] and len(ticks)>=len(fence) and not match[2].strip():fence=''
+            continue
+        if fence:continue
+        if open_m:=MARKER.match(line):
+            entry={'scope':'block','line':number,'end_line':len(lines),'range':open_m[1]}
+            found.append(entry)
+            stack.append(entry)
+        elif ENDMARKER.match(line) and stack:
+            stack.pop()['end_line']=number
     return found
 
 def main():

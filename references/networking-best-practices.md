@@ -1,4 +1,4 @@
-# Classic PurrNet — technical and anti-pattern contract
+# Classic PurrNet — technical contract and anti-patterns
 
 Verified sources:
 - https://purrnet.dev/docs/systems-and-modules/network-modules/common-pitfalls
@@ -7,37 +7,36 @@ Verified sources:
 - https://purrnet.dev/docs/systems-and-modules/network-modules/sync-types/syncvar
 - https://purrnet.dev/docs/systems-and-modules/network-identity/spawning-and-despawning
 
-**Warning**: These recommendations are for the normal `NetworkIdentity` model. For `PredictedIdentity` read `purrdiction-best-practices.md` before using a type sync or RPC.
+**Warning**: These rules apply to the classic `NetworkIdentity` model. For `PredictedIdentity`, read `purrdiction-best-practices.md` before using any Sync Type or RPC.
 
 ## Modules: mandatory documented rules
 
-1. `NetworkModule`/`SyncVar`/`SyncList`/`SyncDictionary`/etc. are **fields or properties** of `NetworkIdentity`/`NetworkBehaviour` (or statically interlocked modules); no `List<SyncVar<T>>`, module arrays, dynamic intanciation as a module collection technique.
-2. Set defaults in the constructor, declaration or `OnInitializeModules()` before network assignment. Keep the same module instance after spawn.
-3. Imbracation possible, but **acyclic** (no module A→B→A). Serialization Inspector requires public or `[SerializeField]` depending on module.
-4. Events `OnSpawned`, `OnOwnerChanged`, `OnDespawned` and subscriptions/unsubscribes follow their cycle; check exact package signature. Do not assume a unique host callback.
-5. `ownerAuth`, `ownerOnly`, intervals, callbacks `onChanged`, advanced sync types: read **each** corresponding page and its restrictions, not a naive generalization to all modules.
+1. Declare `NetworkModule`/`SyncVar`/`SyncList`/`SyncDictionary`/`SyncHashSet`/etc. as **fields or properties** on `NetworkIdentity`/`NetworkBehaviour` (or statically nested modules). Never use `List<SyncVar<T>>`, module arrays, or dynamic module creation.
+2. Initialize defaults in declaration, constructor, or `OnInitializeModules()` before network assignment. Never replace a module instance after spawn.
+3. Nesting modules into acyclic trees is supported (no cycles `A -> B -> A`). Inspector exposure requires `public` or `[SerializeField]` depending on type.
+4. Lifecycle events (`OnSpawned`, `OnOwnerChanged`, `OnDespawned`) and subscriptions must be unsubscribed symmetrically; on a listen host, `bool asServer` callbacks fire twice (once server, once client).
+5. `ownerAuth`, `ownerOnly`, send intervals, `onChanged` / `onChangedWithOld`, and advanced sync types (`ValidatedSyncVar`, `SyncBigData`, `SyncAsset`, `SyncFile`, `ReliableDeltaStream`) have distinct semantics — verify each type's contract rather than generalizing.
 
-## RPC / authority / events
+## RPCs, authority, and events
 
-- `[ServerRpc]`: client request→server; `[ObserversRpc]`: to observers; `[TargetRpc]`: to targeted `PlayerID`. Conditions (`RequireOwnership`, `RequireServer`, `RunLocally`, `BufferLast`, `Channel`, `CompressionLevel`, `MtuExceeded`, `Immediate`) vary by attribute; check signatures/version.
-- RPC ** event** non-sustainable equivalent: for late join, persistent replicated state or suitable buffer solution. Do not assume that `BufferLast` reconstructs the entire history.
-- `Network Rules` control spawn, despawn, property, visibility, call and sync permission; permission to call does not validate **** the interaction distance, money, damage or cooldowns. Client-owner/non-owner/server/host/dedicated case to test.
-- Dedicated server 的 host: no local client; a `[ObserversRpc]` without `RunLocally` does not automatically launch its body on the server. For server initialization, prefer dedicated server branch or `RunLocally` justified; document the risks of dual execution host.
+- `[ServerRpc]` (client → server), `[ObserversRpc]` (to observers), `[TargetRpc]` (to a `PlayerID`). All named constructor arguments are **camelCase** (`channel`, `runLocally`, `requireOwnership`, `bufferLast`, `requireServer`, `excludeOwner`, `excludeSender`, `compressionLevel`, `asyncTimeoutInSec`, `stripCode`, `deltaPacked`, `mtuExceeded`, `immediate`). PurrNet also provides `[Server]`, `[Owner]`, `[Client]`, `[GuardFailureAction]`, `[LocalMode]`, `[ServerOnly]`, and `[StripInClientOnlyBuild]`.
+- An RPC is a one-off event, not durable state: use Sync Types or snapshots for late join. `bufferLast: true` retains only the single latest call, never full history.
+- `NetworkRules` (`ServerStrict`, `ServerOwner`, `Unsafe`, `Unsafe-HostMigration`, `Unsafe-Persistent`) govern spawn, despawn, ownership, visibility, RPC, scene, addressable, and host migration permissions — **permission to call an RPC never validates interaction range, currency, damage, or cooldowns**.
+- **Dedicated server vs listen host**: a dedicated server has no local client, so `[ObserversRpc]` without `runLocally: true` does not execute on the server. Keep authoritative state mutations in explicit server logic and test both host and dedicated builds.
 
-## Spawn, scene, visibility and references
+## Spawning, scenes, visibility, and references
 
-- `Instantiate()` / `Destroy()` follow PurrNet rules for objects with `NetworkIdentity`, network prefab/scene and rights; check `NetworkManager`/Network Prefabs and visibility before diagnosis.
-- Supported `NetworkId` or types serve as replicated references when a GameObject/Transform is not packageable as it is; inspect BitPacker real.
-- Scene Management, Addressables, network visibility (distance/whitelist), owner-only data, scene-scoped assets, pooling and reconnection have separate pages. Check each subsystem used instead of assuming behavior identical to the NGO/Mirror model.
-- Tester scene load/unload, player joining late, disconnection/reconnection and sleeping identities; own subscriptions.
+- `Instantiate()` / `Destroy()` follow PurrNet `NetworkRules` and `NetworkPrefabs` / `AddressableNetworkPrefabs` / `NetworkScenePrefabs`.
+- `PackNetworkIdentity` packs `Transform` / `GameObject` only when on or under a **spawned `NetworkIdentity`** (parent ID + child path). For unspawned or cross-scene references, use `NetworkID` / `GlobalNetworkID` / `SyncLazyRef<T>`.
+- Scene management, Addressables (`v1.26.0+` auto-release & `AddressableRules`), `NetworkVisibility`, `NetworkLOD`, `ownerOnly`, pooling (`HierarchyPool.Warmup`), host migration, and cookie reconnection each have dedicated APIs — inspect each subsystem instead of assuming Mirror/NGO behavior.
+- Test scene load/unload, late join, disconnect/reconnect, host migration, and sleeping identities with clean event unsubscription.
 
-## Transport, safety and performance
+## Transport, security, and performance
 
-- Verify real protocol (UDP / WebTransport WS/WSS / Steam / composite), internal/external ports, WebGL scenarios and local network. `StartClient` can initially remain Disconnected before switching Connecting; avoid instant retrieving (see Edgegap).
-- No secrets in clients or in the repository; authentication, rate limiting and validation of server actions. `Unsafe`/`Everyone` = prototyping tolerance, not security validation.
-- Profile/BitPacker/Compression/MTU: limit repeated messages and payloads; choose channel according to semantics, not optimize without measurements.
-- Respecting the PurrDiction borders: `NetworkIdentity` modules/objects may exist for chat/IU around a prefab predicted on compatible versions, **not** for its reconciled state.
+- Verify transport (`UDPTransport`, `WebTransport`, `PurrTransport`, `SteamTransport`, `UTPTransport`, `NakamaTransport`, `EOSTransport`, `CompositeTransport`, `LocalTransport`), platform limits (WebGL cannot open raw UDP), ports, TLS, and NAT. Note `StartClient` transitions `Disconnected` → `Connecting` asynchronously, `LocalTransport` requires starting both server and client, and `v1.27.0` stripped built-in Edgegap auto-setup from `UDPTransport`/`WebTransport`.
+- Never embed secrets in client code or repositories; validate auth, rate limits, and gameplay server-side. `Unsafe`/`Everyone` presets are for prototyping only.
+- Measure before optimizing using Bandwidth Profiler, DeltaPacker Analysis, `StatisticsManager`, `AdaptiveSyncLevel`, and `NetworkLOD`.
+- Respect PurrDiction boundaries: mirrored `NetworkIdentity` components may handle chat/UI/display names around a predicted prefab (`>= 1.4.0`), **never** its reconciled gameplay state.
 
-## Review before PR
-
-For each script: exact package + parent class + execution side + write authority + state/event type + late join regime + ownership + serialized references + test 2 clients + config inspector + source version.
+## Pre-PR review
+Verify for every script: exact package + base class + execution side + write authority + state vs event + late join + ownership + serialized references + 2-client test + Inspector config + installed version.

@@ -157,4 +157,58 @@ class StrayRegression(unittest.TestCase):
         result=json.loads(stdout.getvalue())
         self.assertEqual(result['results'][0]['assessment'],'at_or_after_claimed_fix')
 
+    def test_prerelease_semver_and_stale_cache_rejection_in_historical_issues(self):
+        obj=history.read_catalog()
+        self.assertGreaterEqual(len(obj['issues']),50)
+        issue=next(x for x in obj['issues'] if x['id']=='SYNCVAR_STOPS_SENDING')
+        fixed=issue['claimed_fixed_in'].lstrip('v')
+        self.assertEqual(history.analyze(issue,version=f'{fixed}-beta.1')['assessment'],'older_than_claimed_fix')
+        self.assertEqual(history.analyze(issue,version=fixed)['assessment'],'at_or_after_claimed_fix')
+        with tempfile.TemporaryDirectory() as tmp:
+            p=Path(tmp)
+            (p/'Packages').mkdir()
+            (p/'Packages/manifest.json').write_text(json.dumps({'dependencies':{}}),encoding='utf-8')
+            (p/'Packages/packages-lock.json').write_text(json.dumps({'dependencies':{}}),encoding='utf-8')
+            cache=p/'Library/PackageCache/dev.purrnet.purrnet@stale'
+            cache.mkdir(parents=True)
+            (cache/'package.json').write_text(json.dumps({'name':'dev.purrnet.purrnet','version':'1.25.0'}),encoding='utf-8')
+            ver,why=history.project_package_version(p,'dev.purrnet.purrnet')
+            self.assertIsNone(ver,why)
+
+    def test_qa_block_search_and_context_reference_in_stray_archive(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            p=Path(tmp)
+            (p/'docs/dev-answers').mkdir(parents=True)
+            (p/'docs/dev-answers/bobsi-answers.md').write_text(
+                '## Q1\n**Question:** SyncVar in Awake?\n**Answer:** Register modules before accessing SyncVar.\n---\n## Q2\nOther\n',
+                encoding='utf-8',
+            )
+            (p/'docs/CONTEXT_REFERENCE.md').write_text('# Context\nQuick Keywords lookup table\n',encoding='utf-8')
+            qa=search_stray_archive.search(p,'SyncVar Register modules',limit=5)
+            self.assertEqual(len(qa),1)
+            self.assertIn('Awake',qa[0]['snippet'])
+            self.assertIn('Register modules',qa[0]['snippet'])
+            ctx=search_stray_archive.search(p,'Quick Keywords',limit=5)
+            self.assertEqual(len(ctx),1)
+            self.assertEqual(ctx[0]['path'],'docs/CONTEXT_REFERENCE.md')
+
+    def test_sync_stray_archive_indexes_docs_readme(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp);remote=root/'historical-upstream';remote.mkdir()
+            git('init','-b','main',str(remote))
+            git('config','user.email','test@example.invalid',cwd=remote)
+            git('config','user.name','Test Author',cwd=remote)
+            (remote/'docs').mkdir()
+            (remote/'docs/README.md').write_text('# Docs index',encoding='utf-8')
+            (remote/'README.md').write_text('# Root',encoding='utf-8')
+            git('add','.',cwd=remote);git('-c','commit.gpgsign=false','commit','-m','mock',cwd=remote)
+            sha=git('rev-parse','HEAD',cwd=remote)
+            target=root/'cache'/'historical-stray-help'
+            with patch.object(sync_stray_archive,'SOURCE_URL',str(remote)):
+                with contextlib.redirect_stdout(io.StringIO()):
+                    rc=sync_stray_archive.main(['--output',str(target),'--revision',sha])
+            self.assertEqual(rc,0)
+            indexed={f['path'] for f in json.loads((target.parent/'stray-index.json').read_text(encoding='utf-8'))['files']}
+            self.assertIn('docs/README.md',indexed)
+
 if __name__=='__main__':unittest.main(verbosity=2)

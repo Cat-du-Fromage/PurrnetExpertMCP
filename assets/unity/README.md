@@ -1,32 +1,32 @@
-# Patrons Unity C# — opt-in, not automatic installation
+# Unity C# Patterns — opt-in, not automatically installed
 
-These files are ** autonomous examples written for this skill**. They are **not** Edgegap deployment templates and have **not been compiled with Unity** here. Before making them project scripts:
+These files are **standalone educational examples written for this skill**. They are **not** Edgegap deployment templates and have **not been compiled against Unity** here. Before copying them into a project:
 
-1. Check the `Assets/PurrNet/Runtime/` or `Packages/dev.purrnet.purrnet/` signature of the installed revision.
-2. Copy only the useful file to `Assets/` from your Unity project; adjust the namespace / `.asmdef`.
-3. Add the script to a GameObject with/configured with a `NetworkIdentity` according to documentation and Network Rules. Check for prefab and ownership in Unity.
-4. Test in host then with two clients; never declare ready for a competitive game without explicit permission and splendour.
+1. Check the signatures in `Assets/PurrNet/Runtime/` or `Packages/dev.purrnet.purrnet/` of your installed revision.
+2. Copy only the file you need into your Unity project's `Assets/` folder and adjust namespace / `.asmdef` references.
+3. Attach the script to a GameObject with a configured `NetworkIdentity` matching your `NetworkRules`. Verify prefab registration and ownership in Unity.
+4. Test in host mode and then with two remote clients; never declare production-ready without explicit server validation and profiling.
 
-## Patron 1 : ExampleNetworkCounter.cs
+## Pattern 1: `ExampleNetworkCounter.cs`
 
-Minimum example of a ** client intention** to the server via `[ServerRpc]` and then a durable `SyncVar<int>` state. The call should come from the right owner under Network Rules strict; this demo version is **not** spam resistant and **does not** replace gameplay validations.
+Minimal example of a **client intent** sent to the server via `[ServerRpc]` followed by durable `SyncVar<int>` replication. Under strict `NetworkRules`, only the authorized owner should invoke it; this demo is **not** spam-resistant and does **not** replace gameplay validation.
 
-## Patron 2 : ExampleWorldSeed.cs
+## Pattern 2: `ExampleWorldSeed.cs`
 
-Example of server initialization and seed diffusion with `[ObserversRpc(runLocally: true, bufferLast: true)]`. Demonstrate host / dedicated distinction and late arrival. For a real game, keep server-side determinant states and use the appropriate replication mechanism; a received seed does not automatically represent the state of the entire world.
+Example of server initialization and seed broadcast with `[ObserversRpc(runLocally: true, bufferLast: true)]`. Demonstrates host vs dedicated server separation and late join. For real games, keep authoritative state on the server and choose the right sync mechanism; a single seed does not represent full world state.
 
-Sources to be checked:
+Sources to verify:
 - https://github.com/PurrNet/PurrDocs/blob/main/systems-and-modules/remote-procedure-call-rpc/README.md
 - https://github.com/PurrNet/PurrDocs/blob/main/systems-and-modules/network-modules/sync-types/syncvar.md
 - https://github.com/PurrNet/PurrDocs/blob/main/systems-and-modules/network-identity/networkbehaviour.md
 
-### PurrDiction v0.3
+### PurrDiction note
 
-**No C# PurrDiction template is certified here.** Predictive signatures (including modules/policies) evolve; read `references/purrdiction-best-practices.md` and the source actually installed before building an example. It is preferable to derive a controller from the official sample of the corresponding commit rather than provide a false example "ready to compile".
+**No full compiled PurrDiction controller template is bundled here.** Predictive signatures evolve across releases; read `references/purrdiction-best-practices.md` and the installed PurrDiction source before authoring a controller. Derive controllers from the installed package's `Prebuilt/` samples rather than unverified snippets.
 
-## v0.6 additional examples (NOT Unity-compiled)
+## Additional examples (not Unity-compiled)
 
-- `ExampleNetworkAnimator.cs` illustrates the official `NetworkAnimator.SetTrigger` call; the application must make sure the caller has authority. A pure `Animator.SetTrigger` is not automatically synchronized.
-- `ExamplePredictedData.cs` provides `IPredictedData` input/state *shapes* only; it is not a controller and does not demonstrate complete IMath, rollback, Animator view or input sanitization. Use `references/prediction/real-world-recipes.md` and the installed PurrDiction source before building a controller.
+- `ExampleNetworkAnimator.cs` demonstrates `NetworkAnimator.SetTrigger("Punch")`; ensure the caller holds authority (`_ownerAuth` owner or server). Plain `Animator.SetTrigger` is not automatically synchronized.
+- `ExamplePredictedData.cs` shows `IPredictedData` / `IPredictedData<T>` input and state *shapes* only; it is not a full controller and omits rollback, Animator view updates, and input sanitization. Use `references/prediction/real-world-recipes.md` and installed PurrDiction source before implementing.
 
-**Provenance:** Adapted from official API documentation, not independently compiled or tested against Unity/PurrDiction packages in this archive. Treat as learning aids.
+**Provenance:** Adapted from official API documentation and verified against PurrNet `v1.27.0` / PurrDiction `v1.6.0` signatures, but not compiled inside Unity in this repository. Treat as learning aids.

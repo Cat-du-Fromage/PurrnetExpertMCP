@@ -1,45 +1,45 @@
-# Automatic triggering: contract and limits
+# Automatic Triggering: Contract and Limits
 
-**The model chooses a skill based on its `name` and especially its `description`** (frontmatter). The `scripts/route_docs.py` router is executed **after** activation and does not directly influence this decision. No text in `SKILL.md` guarantees that all models will spontaneously load this skill.
+**The model selects a skill from its `name` and `description` frontmatter.** `scripts/route_docs.py` runs **after** activation and does not directly influence model selection. No wording inside `SKILL.md` can guarantee spontaneous loading across all models.
 
-## Desired trigger
+## Intended Triggers
 
-1. **Explicit statement**: PurrNet, PurrDiction, PurrLobby, PurrVoice, `NetworkTransform`, `NetworkBehaviour`, `SyncVar`, `ServerRpc`, `PredictionManager` and other official symbols; generation, correction, documentation, review, compilation error.
-2. **Implicit context in a recognized project PurrNet**: multiplayer game, remote player who jitters, unsynchronized balls, late join, owner vs server, different scenes, client inventory, dedicated server, matchmaking, desync, lag, packaget loss.
-3. **Files**: `Packages/manifest.json` declares `dev.purrnet.purrnet` / `dev.purrnet.purrdiction`, code `using PurrNet;`, subclasses `NetworkBehaviour` / `PredictedIdentity`; a task that modifies these files and their network data.
-4. **Cooperation**: PurrNet gameplay + Edgegap deployment -> use both skills if installed; do not replace `edgegap-purrnet` on Edgegap management.
+1. **Explicit mention**: PurrNet, PurrDiction, PurrLobby, PurrVoice, PurrBackend/PurrServices, Host Migration, `NetworkTransform`, `NetworkBehaviour`, `SyncVar`, `ServerRpc`, `PredictionManager`, and other official symbols across authoring, debugging, review, or compilation errors.
+2. **Implicit context in a known PurrNet project**: multiplayer symptoms such as remote player jitter, unsynced projectiles, late join issues, owner vs. server authority, scene loading, client inventory, dedicated servers, matchmaking, desync, lag, or packet loss.
+3. **Project files**: `Packages/manifest.json`, `Packages/packages-lock.json`, or embedded `Packages/*/package.json` declaring `dev.purrnet.*`, or C# files importing `PurrNet` or subclassing `NetworkBehaviour` / `PredictedIdentity`.
+4. **Cooperation**: PurrNet gameplay + Edgegap deployment -> use both skills when installed; defer Edgegap cloud operations to `edgegap-purrnet`.
 
-## Anti-triggers (negative)
+## Anti-Triggers (Out of Scope)
 
-Do not activate just because the user says Unity, C#, animation of a local kinematic, shadow drawing, unsynchronized UI, solo backup, offline camera, or multiplayer game **FishNet/Mirror/NGO** without PurrNet.
+Do not activate for offline Unity work: local shaders, single-player saves, offline UI/HUDs, local cameras, editor cosmetics, or **FishNet/Mirror/NGO** projects without PurrNet (unless explicitly migrating to PurrNet).
 
-## Deployment of staff
+## Installation
 
-- Codex: Install `purrnet-expert/` in `.agents/skills/` (project directory); description is used for implicit activation. `AGENTS.md` optional strengthens the underlying tasks.
-- Claude Code : install `purrnet-expert/` in `.claude/skills/` ; keep the trigger by the enabled model (do not set `disable-model-invocation: true`). `CLAUDE.md` optional gives the context of the project.
-- Use `scripts/install_activation.py <PROJECT> --target both --apply` **only** if both installations exist. Without `--apply`, the script is read-only. `--remove --apply` removes only marked blocks. Other lines of existing files remain intact.
-- This hook is **a textual instruction** and **not** a deterministic event system. The off-model tests below validate metadata, paths and routes, not the actual probability of triggering at Codex/Claude.
+- **Codex**: Install `purrnet-expert/` under `.agents/skills/` in the Unity project; the frontmatter description drives implicit activation, and an optional `AGENTS.md` block reinforces implicit networking triggers.
+- **Claude Code**: Install `purrnet-expert/` under `.claude/skills/` with model invocation enabled (do not set `disable-model-invocation: true`). An optional `CLAUDE.md` block adds project context.
+- Use `scripts/install_activation.py <PROJECT> --target both --apply` **only** when both skill installations exist. Without `--apply`, the script performs a read-only dry run; `--remove --apply` removes only the managed delimited block while preserving surrounding lines.
+- These instructions are textual guidance, not a deterministic hook system. Offline tests validate metadata, paths, and routing heuristics, not real LLM trigger rates.
 
-## Validation of activation on real agents
+## Validating Activation on Real Agents
 
-Execute the positive and negative prompts of the `evals/activation-cases.json` file from fresh sessions of the agent, visible in its catalog. Measure: `loaded` (file SKILL.md was opened?), `references_read` (guides required?), `API_verified`, `no_wrong_activation`. Compare with/without `AGENTS.md` / `CLAUDE.md`, model versions, and note negative false. The `test_v06.py` script is only a **terministic proxy**; it does not test the actual activation of a LLM.
+Run positive and negative prompts from `evals/activation-cases.json` in fresh agent sessions where the skill is visible in the catalog. Record `loaded` (`SKILL.md` opened), `references_read`, `API_verified`, and `no_wrong_activation`. Compare with and without `AGENTS.md` / `CLAUDE.md` across model versions and log false negatives. `scripts/test_v06.py` is only a **deterministic proxy** and does not measure real LLM activation.
 
-## Reporting format of a real test
+## Real-Agent Test Report Template
 
-| Champ | Valeur |
-|---|---|
-| Agent/version | ... |
-| Project detected as PurrNet | yes/no |
+| Field | Value |
+| --- | --- |
+| Agent / version | ... |
+| Project detected as PurrNet | yes / no |
 | Prompt | ... |
-| Self-selected Skills | yes/no/not verifiable |
-| Routes choisies | ... |
-| Guides effectivement lus | ... |
-| Justification of errors | ... |
+| Self-selected skill | yes / no / not verifiable |
+| Routes selected | ... |
+| Guides actually read | ... |
+| Root cause of any miss | ... |
 
-## v0.8 — Avoiding skill collision between PurrNet and Edgegap
+## Avoiding Skill Collision Between PurrNet and Edgegap
 
-- If the application speaks **only** of PurrNet `SyncVar`, ownership, prediction or gameplay code: `purrnet-expert`, not Edgegap.
-- If the request explicitly involves **Edgegap cloud** (deployment, Docker, build app/version, matchmaker, external port, self-stop): `edgegap-purrnet` is the main implementer; `purrnet-expert` remains a gameplay reviewer if necessary.
-- Dedicated server **without Edgegap**: `purrnet-expert` (generic preparation); do not invent Edgegap dependencies.
-- Project only Mirror/FishNet/NGO: do not select `purrnet-expert`, even on Edgegap, unless explicitly migrated.
-- The `python scripts/cross_skill_selector.py "<demande>" [--purrnet-project]` diagnosis and the `evals/v0.8-routing.json` cases remain static **proxices**. True spontaneous activations should be observed in agent sessions.
+- Requests solely about PurrNet `SyncVar`, ownership, prediction, Host Migration, or gameplay code -> `purrnet-expert`, not Edgegap.
+- Requests explicitly involving **Edgegap cloud** (Docker, app/version deployment, matchmaker, external port mapping, self-stop) -> `edgegap-purrnet` as primary implementer, with `purrnet-expert` reviewing PurrNet gameplay/authority changes if needed.
+- Generic dedicated server **without Edgegap** -> `purrnet-expert`; do not introduce Edgegap dependencies.
+- Mirror/FishNet/NGO-only projects -> do not select `purrnet-expert`, even on Edgegap, unless migrating to PurrNet.
+- `scripts/cross_skill_selector.py "<prompt>" [--purrnet-project]` and `evals/v0.8-routing.json` are static **proxies**; real spontaneous activations must be observed in live agent sessions.

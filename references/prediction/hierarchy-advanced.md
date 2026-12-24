@@ -1,14 +1,14 @@
-# PredictedHierarchy: authority, ID, creating and parenting
+# PredictedHierarchy: authority, IDs, spawning, parenting, and view attachment
 
-Official: `client-side-prediction/{predicted-hierarchy.md,predicted-object-references.md,predicted-visibility.md}`, `built-in-components/{predicted-parent.md,predicted-identity-spawner.md}`.
+Official: `client-side-prediction/{predicted-hierarchy.md,predicted-object-references.md,predicted-visibility.md}`, `built-in-components/{predicted-parent.md,predicted-view-attachment.md,predicted-identity-spawner.md}`.
 
-- Use `predictionManager.hierarchy.Create/Delete` in the simulated timeline for predicted prefabs. Every piece with a PredictedIdentity has a stable `PredictedObjectID`; use `PredictedComponentID` for a specific predicted component.
-- Client-side `Create` outside simulation can appear briefly then disappear on server reconciliation; it is only a guess. For responsive creates: express action as replayable INPUT, validate server authoritative state and execute Create in Simulate. Documented advice: counters are safer for fire/spawn events than bools that repeat or vanish under extrapolation.
-- When immediate response is unimportant, UI can request a server `ServerRpc` **outside Simulate**, which performs authoritative Create and clients learn through state; this is not prohibited by Best Practices.
-- Avoid saving raw GameObject/Transform/component pointers in STATE; objects may be recreated/pool swapped. `TryCreateAndGet` component is immediate-use, retain ID for future ticks.
-- `PredictedParent` is required when reparenting affects rollback state. Parent directly to a registered predicted piece for portable results; plain nested transform is view-only/local attachment.
-- For reversible enable/disable prefer `PredictedGameObject.SetActive` when appropriate, not full Delete/Recreate.
-- Predicted visibility is **server-controlled**, separate from classic Network Visibility; scene predicted objects have different visibility behavior. Test fog-of-war, inheritance of attached instances, owner guarantees.
-- `NetworkIdentity` mirrored into predicted prefab changes at PurrDiction 1.4.0; older `PredictedIdentitySpawner` may be needed, newer version uses automatic mirroring and marks that component obsolete. Never guess from a tutorial.
+- Use `predictionManager.hierarchy.Create/Delete` inside the simulated timeline for predicted prefabs (`PredictedPlayerSpawner` for standard player spawning). Every piece with a `PredictedIdentity` has a stable `PredictedObjectID`; use `PredictedComponentID` for a specific component (both support `==`/`!=` in `v1.5.0+`).
+- Calling `Create` on a client outside `Simulate` is only a local guess that reconciliation can delete. For responsive spawns, express intent in `INPUT`, validate server-authoritatively, and call `Create` inside `Simulate` (monotonic counters resist extrapolation better than booleans).
+- When immediate prediction is unneeded, UI may call a `[ServerRpc]` **outside `Simulate`** so the server executes `hierarchy.Create` authoritatively.
+- Never store raw `GameObject`/`Transform`/component pointers in `STATE`. `TryCreateAndGet` returns an immediate-tick reference only; retain the `PredictedObjectID` for future ticks. Use `PredictedHierarchy.onPreSpawn` (`PredictedPreSpawn`) for pre-spawn initialization.
+- Use **`PredictedParent`** when reparenting affects rollback simulation state (parent directly to a predicted piece). Use **`PredictedViewAttachment`** (`v1.5.0+`, `Attach`/`Detach`/`Apply`) for view-only graphics pinned to another body's interpolated view.
+- Prefer `PredictedGameObject.SetActive(bool)` over `Delete`/`Create` for reversible toggling.
+- Predicted visibility is server-controlled (`HideFrom`, `ShowTo`, `ResetVisibility`), separate from classic `NetworkVisibility`; scene predicted objects follow their own lifecycle.
+- `NetworkIdentity` inside predicted prefabs mirrors automatically starting in PurrDiction `1.4.0` (`PredictedIdentitySpawner` is `[Obsolete]`); verify version before relying on legacy bridging.
 
-End-to-end tests: remote predicted spawn, server reject, rollback rollback-delete/recreate, pool reuse, late join and owning change; verify exact IDs and no leaked classic identity.
+Tests: remote predicted spawn, server rejection, delete/recreate under rollback, pool reuse (`pooled`/`warmupCount`), `PredictedParent` vs `PredictedViewAttachment`, late join, and ownership transfer.

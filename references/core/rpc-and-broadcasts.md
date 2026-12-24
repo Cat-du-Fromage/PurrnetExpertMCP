@@ -1,16 +1,22 @@
-# RPC and Broadcasts
+# RPCs, run-context guards, and Broadcasts
 
 **Official sources**: `systems-and-modules/remote-procedure-call-rpc/README.md`, `generic-rpc.md`, `static-rpc.md`, `awaitable-rpc.md`, `fully-local-rpc.md`, `pre-post-processors.md`, `systems-and-modules/broadcast.md`.
 
 ## Decision
-- **`ServerRpc`**: client intent → server, then authorization/validation; do not directly transmit "applied damage" as established facts.
-- **`ObserversRpc`**: server to observers of the identity, subject to Network Rules; the logic called on observe does not automatically run on dedicated server; `RunLocally` or explicit server processing for the server state.
-- **`TargetRpc`**: to a targeted client, `PlayerID` parameter according to version signature. Buffered calls can help some notifications of late join, but do not replace synchronization of a durable state.
-- **Broadcast**: message not linked to an identity (e.g. lobby/connection); subscription/unsubscribe to NetworkManager, distinguish connection vs Player scope (before/after authentication).
+- **`[ServerRpc]`** (`ServerRpcAttribute`): client intent → server; always enforce server-side gameplay validation (never trust client-computed damage/currency). **Listen-host trap**: on a host calling from its own client, **`info.sender.isServer` is `false`** — check **`info.asServer`** instead. **Static `[ServerRpc]`** has no `NetworkIdentity` context (cannot check per-object ownership/observers).
+- **`[ObserversRpc]`** (`ObserversRpcAttribute`): server → observers of the identity (subject to `NetworkRules`). On a dedicated server there is no local client, so the body does not run on the server unless `runLocally: true` is set or server logic runs separately.
+- **`[TargetRpc]`** (`TargetRpcAttribute`): sends to a targeted `PlayerID`. Targeting a non-observer of an instance RPC logs an error. `bufferLast: true` replays only the single latest call for late joiners.
+- **Broadcast**: stateless message without a `NetworkIdentity` (`SendToServer`, `SendToAll`, `Send`, `SendToScene`, `Subscribe`/`Unsubscribe`); distinguish connection-scoped (pre-auth) vs player-scoped (`PlayerID`) broadcasts. For non-`NetworkIdentity` MonoBehaviours that need clean manager hooks, inherit **`PurrMonoBehaviour`** and override `Subscribe(NetworkManager, bool asServer)` / `Unsubscribe(NetworkManager, bool asServer)`.
 
-RPC can be **static, generic, awaitable and coroutine** according to version/codegen. Examine `RequireOwnership`, `RequireServer`, `RunLocally`, `BufferLast`, `Channel`, `CompressionLevel`, `MtuExceeded`, `Immediate`, arguments and policy of Network Rules. `Unreliable` is not suitable for events whose loss is a lasting change in gameplay. Define recovery and retry validation explicitly.
+## Exact attribute parameters (camelCase in C#)
+All RPC attribute constructor parameters are **camelCase** (PascalCase named arguments will not compile):
+- **`[ServerRpc]`**: `channel`, `runLocally`, `requireOwnership` (default `true`), `compressionLevel`, `asyncTimeoutInSec` (default `5f`), `stripCode` (`StripCodeModeOverride`), `deltaPacked`, `mtuExceeded` (`MTUBehaviour`), `immediate`.
+- **`[ObserversRpc]`**: `channel`, `runLocally`, `bufferLast`, `requireServer` (default `true`), `excludeOwner`, `excludeSender`, `compressionLevel`, `asyncTimeoutInSec`, `deltaPacked`, `mtuExceeded`, `immediate`.
+- **`[TargetRpc]`**: `channel`, `runLocally`, `bufferLast`, `requireServer` (default `true`), `compressionLevel`, `asyncTimeoutInSec`, `deltaPacked`, `mtuExceeded`, `immediate`.
+- **Additional attributes & hooks**: `[Server]`, `[Owner]`, `[Client]` (run-context guards controlled by `[GuardFailureAction(GuardFailureActionOverride.*)]`), `[LocalMode]` (skips RPC dispatch and executes locally), `PurrCompilerFlags.EnterLocalExecution()` / `ExitLocalExecution()` (scoped local-only execution), `RPCModule.onPreProcessRpc` / `onPostProcessRpc` (pre/post-processors), `[ServerOnly]`, `[StripInClientOnlyBuild]`.
+- Static, generic, awaitable (`Task`/`UniTask`), and coroutine (`IEnumerator`) RPCs are supported via IL post-processing.
 
-**PurrDiction**: Never send an ordinary RPC from `Simulate` on each replay. A UI RPC outside simulation can request a server spawn in the predicted hierarchy; see `references/prediction/hierarchy-and-parenting.md`.
+**PurrDiction**: Never fire an ordinary RPC from `Simulate` during replay. A UI `[ServerRpc]` outside simulation may ask the server to create a predicted object (`references/prediction/hierarchy-and-parenting.md`).
 
 ## Tests
-Latency/loss on Reliable/Unreliable, delivery to non-observers, absence of owner, host duplicate, dedicated and late join; inspect bandwidth for frequent RPC.
+Latency/loss on `ReliableOrdered`/`ReliableUnordered` vs `Unreliable`/`UnreliableSequenced`, non-observer delivery, host `info.asServer` vs `info.sender`, dedicated server, and late join; profile frequent RPCs in Bandwidth Profiler.

@@ -1,11 +1,24 @@
-# Addons optionnels : PurrLobby / PurrVoice / Dissonance / Steam
+# Optional addons, free services, and package tiers
 
-**Documentation** : `tools/purrlobby/README.md`, `getting-started.md`, `how-it-works.md`, `scene-setup.md`, `providers.md`, `custom-providers.md`, `in-game.md`, `tools/purrvoice-voice-chat/README.md`, `integrations/dissonance.md`, `integrations/unitask.md`, `systems-and-modules/transports/steam-transport.md`.
+**Official docs**: `services/{README.md,ai-assistants.md,web-games.md,data-sharing.md}`, `services/backend/*`, `systems-and-modules/host-migration/*`, `systems-and-modules/transports/{purr-transport.md,steam-transport.md,eos-transport.md}`, `tools/purrlobby/*`, `tools/purrvoice-voice-chat/*`, `tools/conversion-tool/*`, `integrations/{dissonance.md,unitask.md,cozy-weather.md}`, plus `https://purrnet.dev/free` and `https://purrnet.dev/packages`.
 
-- **PurrLobby**: Manage matchmaking and lobbies is distinct from the player's transport connection, authentication and spawn. Control provider and version compatibility, server credentials, UI and transfer to game scene. Do not confuse `PurrLobby` and old `PurrNet-Lobby` repository without checking.
-- **PurrVoice**: voice, input/output providers, muted state, microphone, lip sync. Test micro permissions, latency, team/proximity voice, secrecy ban and privacy; voice does not replace session validation.
-- **Dissonance**: possible integration; do not repeat an old Discord response that states "no official integration" without confronting `integrations/dissonance.md` and the `PurrNet-Dissonance` repository.
-- **Steam transport**: invit/identity/lobby Steam, server authority; check platform and dependencies. **EOS transport** and other add-ons have their own packages.
-- **PurruI/PurrLay/PurrOpus/PurrServices**: do not invent APIs; see actually installed package and corresponding official repository.
+## Free packages & hosted production services (Dec 2026)
 
-Tests: 2 clients, reconnection, entry authorization, scene change, timeout, microphone interruption, late join, dedicated server and targeted platform build.
+Under PurrNet's **Free Stuff Fridays** campaign (4 of 5 presents opened as of Dec 24, 2026; Present 5 opens Dec 25, 2026), core networking and key production services/addons are free with no player cap, subscription, or usage fees:
+
+- **PurrRelay (`PurrTransport` + `PurrNet/PurrRelay`, MIT)**: Free hosted relay in **development and production** under fair use for linked projects (link the **Player Builds** profile in `PurrServices`; unlinked profiles hit the shared test relay). Open-source MIT relay can also be self-hosted. Supports runtime region picking via `PurrTransportUtils.MeasureRelayServersAsync` (`>= 1.24.0`).
+- **PurrVoice (`dev.purrnet.voice`, MIT)**: Free in development and production (no longer Early Access / paid). Sends Opus audio over the existing PurrNet connection (assign `OpusCodecSettings` to avoid ~32 KB/s uncompressed PCM) with Unity/Native/FMOD input, Unity AudioSource/Multi-AudioSource/FMOD/Wwise output, Sender/Receiver filters, muting, and lip sync. Install via **Tools -> PurrNet -> PurrNet Packages** (`Ctrl+Shift+Alt+P`) or `https://purrnet.dev/install/purrvoice`.
+- **PurrBackend & PurrServices (`dev.purrnet.services`, MIT; `PurrNet/PurrServices` + `PurrNet/PurrBackend`)**: Free hosted game backend in development and production under fair use (enable in dashboard **Services** -> **Enable backend**). Unified static SDK (`PurrServices.auth`, `.data`, `.stats`, `.lobbies`, `.purchases`, `.functions`, etc.), free **Web games** hosting (`Tools -> PurrNet -> Publish Web Game`), and PurrNet's official MCP (`https://purrnet.dev/api/mcp`). See `references/addons/purrbackend-services-workflow.md`.
+- **Host Migration (`dev.purrnet.host-migration`, MIT; `PurrNet/HostMigration`)**: Free for everyone (no Studio subscription required; `v1.0.1` + `v1.1.0-preview.1`). Built on `NetworkManager.PromoteToServer()` / `TransferToNewServer()` with `HostMigrationOrchestrator`; supports automatic host-loss recovery and graceful handoff over PurrTransport, UDP, and Steam P2P. Requires **PurrNet `>= 1.27.0`** and Cookie Scope `LiveWithProcess` or `StorePersistently`.
+- **Other free official packages (14 free packages total on `purrnet.dev/packages`)**: `PurrNet` (`dev.purrnet.purrnet`), `PurrDiction` (`dev.purrnet.purrdiction`), `PurrLobby` (`dev.purrnet.purrlobby`, `v1.x` required `PurrUI`, **`v2.0.0-beta.1+` removed `PurrUI`** with bundled `UIKit` under `PurrNet.Lobby.UI`; distinct from legacy `PurrNet-Lobby`), `PurrUI` (`dev.purrnet.ui`), `EOS Transport` (`dev.purrnet.eostransport` via `PurrNet/PurrNetEOSTransport`), `Facepunch` (`dev.purrnet.facepunch` via `PurrNet/PurrNet-Facepunch` for `SteamTransport` alongside `Steamworks.NET`), `PurrConversion` (`dev.purrnet.conversion` via `PurrNet/PurrNet-Conversion-Tool`), `Dissonance` (`dev.purrnet.dissonance` via `PurrNet/PurrNet-Dissonance`), plus third-party `Edgegap`, `Nakama`, and `Steamworks.NET`.
+- **Conversion Tool & Integrations**:
+  - **PurrConversion (`tools/conversion-tool/`)**: Supports **FishNet only** out of the box (Mirror/NGO/Photon require manual migration). Run in strict order: **Prefabs -> Scenes -> Code last**, narrow target folder scope, back up/commit first, review `ConversionChangelog.txt`, and plan manual post-conversion fixes.
+  - **UniTask (`integrations/unitask.md`)**: Supported automatically when installed via UPM; if installed outside UPM, add the `UNITASK_PURRNET_SUPPORT` scripting define manually.
+
+## Paid membership & Studio-exclusive packages (5 packages)
+
+Do not assume these are installed or invent their APIs; verify the project's actual package metadata first:
+- **House Cat membership ($20/mo; Royal British $100/mo)**: `PurrSave` (`dev.purrnet.saving`, DTO-first save framework).
+- **Studio support ($500/mo+)**: `PurrPipes` (`dev.purrnet.purrpipes`, P2P/relay side-channel offload e.g. for voice), `PurrMonitor` (`dev.purrnet.monitor`, scene-view bandwidth/ownership heatmap), `Platform Orchestrator` (`dev.purrnet.platformorchestrator`, Steam/EOS priority init & fallback), and `Diagnostics` (`dev.purrnet.diagnostics`, grouped runtime incident snapshots).
+
+Tests: 2+ remote clients, reconnect, auth/entry validation, scene transitions, host migration (host + 2 clients), mic hotplug/mute, late join, dedicated server, and targeted platform build.

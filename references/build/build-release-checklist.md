@@ -1,26 +1,29 @@
 # Multiplayer build and release: proof checklist
 
-**Sources** : [Code Stripping](https://purrnet.dev/docs/systems-and-modules/code-stripping), [Network Manager](https://purrnet.dev/docs/systems-and-modules/network-manager), [Transport](https://purrnet.dev/docs/systems-and-modules/transports), [Bandwidth Profiler](https://purrnet.dev/docs/systems-and-modules/bandwidth-profiler).
+**Sources**: [Code Stripping](https://purrnet.dev/docs/systems-and-modules/code-stripping), [Network Manager](https://purrnet.dev/docs/systems-and-modules/network-manager), [Transports](https://purrnet.dev/docs/systems-and-modules/transports), [Bandwidth Profiler](https://purrnet.dev/docs/systems-and-modules/bandwidth-profiler).
 
 ## Before compilation
 
-- Fix actual versions and revisions: `Packages/manifest.json`, `packages-lock.json`, packages embedded/PackageCache, `.asmdef` and define symbols.
-- List client/server scenes, prefabs, NetworkAssets, Addressables catalog, external provider versions.
-- Set configuration `StartServer` / `StartClient` flags for Editor, Clone, ClientBuild and ServerBuild; avoid double boot.
-- Choose Network Rules (ServerStrict and custom rules if anti-triche), auth, handshake version, cookies/reconnect, visibility.
-- Set `Strip Code Mode` in Project Settings → Multiplayer → PurrNet; `[ServerOnly]` can remove sensitive client build logic by mode, but **is not proof of server security**. Physically check the build/assembly result.
+- Pin actual versions and revisions: `Packages/manifest.json`, `packages-lock.json`, embedded/PackageCache packages, `.asmdef` files, and scripting define symbols.
+- List client/server scenes, prefabs, `NetworkAssets`, Addressables catalog, and external provider versions.
+- Set `StartServer` / `StartClient` `StartFlags` for `Editor`, `Clone`, `ClientBuild`, and `ServerBuild`; avoid accidental double boot.
+- Choose `NetworkRules` (`ServerStrict` or custom rules for anti-cheat), authentication, handshake/version mismatch policy, cookies/reconnection, and visibility.
+- Configure Project Settings → Multiplayer → PurrNet:
+  - **Strip Code Mode** (off by default: `DoNotStrip`; `[ServerOnly]` / `[ServerRpc(stripCode: ...)]` can strip server logic in client builds, but **is not proof of server security** — inspect the emitted assembly).
+  - **Client Only Builds** (`PURRNET_CLIENT_ONLY_BUILDS` + `[StripInClientOnlyBuild]`, `v1.26.0+`) for dedicated-server-only games (disables client hosting / host migration).
+  - **Guard Failure Action** (`GuardFailureAction`) if using `[Server]` / `[Owner]` / `[Client]` guards.
 
-## Validation de compilation
+## Build validation
 
-1. Editor compiles without warning blocking or IL postprocessor error.
-2. Build **client** target (Windows/Linux/Mac/WebGL depending on platforms) with IL2CPP if actual target.
-3. Build **Linux Dedicated Server** if applicable (Linux Dedicated Server)
-4. Analysis of assembly references, stripping, `link.xml`, serializers, AOT, Addressables and mono/IL2CPP.
-5. Startup logs: network listening on the planned transport/port, no unexpected self-connection.
+1. Editor compiles without blocking warnings or IL post-processor errors.
+2. Build the target **client** (Windows/Linux/macOS/WebGL/mobile/console) with IL2CPP when targeted.
+3. Build **Linux Dedicated Server** if applicable.
+4. Inspect assembly references, stripping, `link.xml`, serializers, AOT, Addressables, and Mono/IL2CPP output. On IL2CPP assembly load failures, use **Tools → PurrNet → Features → Debug → Diagnose IL2CPP Assembly Load Failure (post failed IL Build)**.
+5. Verify startup logs: network listening on expected transport/port, no unintended `127.0.0.1` self-connection.
 
-## Tests E2E
+## End-to-end tests
 
-- 2 real clients + dedicated server, auth/refusal, late connection, scene transitions, disconnected/reconnected with cookie, ownership/visibility, synctypes late join.
-- Latency/packet loss/MTU, load CPU/band pass, profile, load in number of players targeted.
-- Inspect the supplied build: no server token, backend secret or unnecessary client-side data.
-- No "compiled/tested" without logs/artifacts Unity and method of reproduction.
+- 2 real clients + dedicated server (or host + host migration): auth/denial, late join, scene transitions, disconnect/reconnect with cookies, `ClientDisconnectInfo.wasKicked`, ownership/visibility, sync types late join.
+- Latency/packet loss/MTU, CPU/bandwidth profiling (Bandwidth Profiler & DeltaPacker Analysis), target player count load.
+- Inspect the shipped client build: no server tokens, backend secrets, or unnecessary server-only data.
+- Never claim "compiled/tested" without Unity logs/artifacts and reproducible steps.

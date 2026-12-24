@@ -1,19 +1,19 @@
-# Matrice minimale de tests multijoueurs
+# Minimal multiplayer test matrix
 
-| Test | To be checked |
+| Test | What to verify |
 | --- | --- |
-| Host seul | `OnSpawned` can be invoked for both roles: no dual business logic |
-| Two clients + dedicated server | Client owner/non-owner, RPC sent to the right target |
-| Client 2 rejoint tard | Spawning, durable condition, visibility and correct initial values |
-| Logout / Reconnection | Clean-up, identities and possible reconnection cookies |
-| Unauthorised client | Unable to invoke critical action or write unauthorised state |
-| Despawn / change of scene | No ghost object or duplicate event |
-| Build standalone | Same behavior off Unity Editor, not just host |
-| Simulated latency/loss | No implicit assumption of order or reliability for unreliable channels |
+| Listen host | `OnSpawned(bool asServer)` runs for both roles without duplicating gameplay logic |
+| 2 remote clients + dedicated server | Owner vs non-owner authority; RPCs reach only intended targets/observers |
+| Late join (client 2 joins mid-match) | Spawned hierarchy, durable Sync Types, visibility, and initial state agree |
+| Disconnect / reconnect / kick | Cleanup (`SceneCleanupMode`), cookie identity restore, `ClientDisconnectInfo.wasKicked`, ownership |
+| Host migration (when enabled) | Returning players keep `PlayerID` & single avatar; `onHostMigrationRosterSettled` fires cleanly |
+| Unauthorized client | Cannot invoke privileged RPCs, spawn disallowed prefabs, or overwrite server state |
+| Despawn / scene transitions | No ghost objects, stale references, or duplicate subscriptions |
+| Standalone / IL2CPP build | Identical behavior outside Unity Editor (serializers, stripping, Client-Only Builds) |
+| Simulated latency / packet loss | No hidden ordering/reliability assumptions on unreliable channels; MTU behavior verified |
 
-Always mention what has actually been tested and what remains only
-proposed. A C# compilation is not network validation.
+Always state explicitly what was actually tested vs only proposed. C# compilation alone is not network verification.
 
-## Additional PurrDiction tests v0.3
+## Additional PurrDiction tests
 
-For all `PredictedIdentity` / `PredictedModule` / rollback / prediction, the above matrix is not enough: read **`references/purrdiction-test-matrix.md`** (PD-01..PD-23). Replay the ticks, change ownership, simulate losses and RTT, pools and spawn/despawn, check prediction/conciliation and memory, and control the use of the website for installed versions.
+For `PredictedIdentity` / `PredictedModule` / rollback / lag-compensation work, the classic matrix above is not sufficient: also run **`references/purrdiction-test-matrix.md`** (PD-01..PD-23) covering tick replay, ownership transfer, simulated RTT/loss, pooling, spawn/despawn under rollback, memory/disposal, and installed PurrDiction version gates.

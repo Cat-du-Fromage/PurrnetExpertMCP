@@ -1,57 +1,58 @@
-# Case studies: symptom → test that separates causes
+# Case Studies: Symptom → Discriminating Test
 
-Each example is a **protocol**, not a common bug report. Official version and local signature remain mandatory.
+Each case is a **diagnostic protocol**, not a generic bug report. Verifying the installed package version and C# signatures remains mandatory.
 
-## Case A — "My RPC run twice on the host"
+## Case A — "My RPC runs twice on the host"
 
-**Archives**: Stray `QUICK_REFERENCE` notes a fix `ObserversRpc(runLocally: true)` to v1.2.0 and changelog from other RPC hosts.
+**Archive**: Stray Help `QUICK_REFERENCE` notes a v1.2.0 fix for `ObserversRpc(runLocally: true)` on host, and v1.8.0 notes a host `ServerRpc` duplicate fix.
 
-- Three hypotheses: (1) old bug on actually previous package; (2) code invoked once for client AND once server on host; (3) two calls to RPC, or two NetworkManagers.
-- Trace log to *invocation* and *at execution*. For a `NetworkBehaviour` with `OnSpawned(bool asServer)`, check both paths; trace `runLocally` and recipient; check that the required server effects are not only in a client-side ObserversRpc.
-- Test: same host code + dedicated + two clients. **Never** remove `runLocally` without checking whether the dedicated depends on the method: the world could become empty.
-- Validation: method called for good recipients; authoritative status does not depend on a local client.
+- Separate three hypotheses: (1) old bug on a genuinely pre-fix package; (2) code invoked once for server AND once for local client on a host; (3) two RPC calls or two active `NetworkManager` instances.
+- Log both *call site* and *execution body* with `asServer`, `isOwner`, `runLocally`, and recipient. On a `NetworkBehaviour` using `OnSpawned(bool asServer)`, check both paths and confirm required server state does not live only inside a client-side `ObserversRpc`.
+- Test the same build as host AND as dedicated server + two clients. **Never** remove `runLocally: true` without verifying whether a dedicated server depends on that logic running locally.
+- Validation: method executes once per intended recipient; authoritative server state works with zero local clients.
 
-## Case B — "A new client joins but his inventory is empty"
+## Case B — "A late-joining client has an empty inventory"
 
-**Archive**: historical note v1.5.0 SyncList late join, more corrective SyncVar/collections up to v1.20.0.
+**Archive**: Historical v1.5.0 `SyncList` late-join fix, plus `SyncVar`/collection reconnect and pooling fixes up to v1.20.0.
 
-- Capture the server content **before** the join, owner, `ownerOnly`, writing authority, serialized types, existence of the object on observation and loading of the scene.
-- Discriminant test: client owner vs client non-owner; client arrived before/after spawn; `ownerOnly` must hide the data from the non-owner; `OnObserverAdded`/snapshot must serve the authorized recipient.
-- For change of ownership: the former owner may **reserve the last value seen locally** — the secret must be cleaned before transfer if necessary; do not assume any automatic purging on the old owner side.
-- Validation: correct inventory for new owner, no disclosure to third party, no old condition after pooling.
+- Capture authoritative server collection contents **before** join, owner, `ownerOnly`, write authority, item serializers, observer visibility, and scene load state.
+- Discriminating test: owner client vs non-owner client; client connected before vs after spawn; `ownerOnly` must hide private data from non-owners; `OnObserverAdded`/initial snapshot must populate authorized recipients.
+- On ownership transfer, the previous owner may **retain the last locally observed copy** — explicitly clear sensitive data before transfer if required rather than assuming an automatic local purge.
+- Validation: accurate inventory for late joiner and new owner, no leak to third parties, and clean state after pooling reuse.
 
-## Case C — "The spawne player in a bad scene / RPC received before stage"
+## Case C — "Player spawns in the wrong scene / RPC arrives before scene load"
 
-**Archive**: spawner-scene v1.3.3, buffered RPC too early v1.9.3, broader revision 1.20.0.
+**Archive**: `PlayerSpawner` scene fix (v1.3.3), premature buffered RPC fix (v1.9.3), DDOL rules (v1.12.1/v1.17.0), and scene catch-up overhaul (v1.20.0).
 
-- Separate: scene affiliation (`onPlayerJoinedScene`), **loaded scene** (`onPlayerLoadedScene`), object observation (`OnObserverAdded`) and first data from spawn.
-- Check NetworkScenePrefabs and NetworkSceneAssets, instantization scene, Build Settings, and global priority registry.
-- Avoiding a "magic" `WaitForSeconds`: prefer readiness event, a durable state or the inclusion of data from the spawn via `OnSerialize`/`OnDeserialize` if the installed API allows.
-- Validation: two clients with scenes loaded in different orders, late join, unload/reload, client without hidden object.
+- Separate scene membership (`onPlayerJoinedScene`), **completed scene load** (`onPlayerLoadedScene`), object observation (`OnObserverAdded`), and initial spawn payload.
+- Inspect `NetworkScenePrefabs` / `NetworkSceneAssets`, instantiation scene, Build Settings, `AlwaysIncludeDontDestroyOnLoadScene` rule (for DDOL objects), and global registry priority.
+- Avoid magic `WaitForSeconds` delays: rely on readiness events, durable sync state, or custom spawn payload hooks (`OnSerialize`/`OnDeserialize`) where supported by the installed version.
+- Validation: two clients loading scenes in different orders, late join, unload/reload, and visibility filtering.
 
-## Case D — "My player trembles: WebTransport, NetworkRigidbody, NetworkTransform"
+## Case D — "My player jitters: WebTransport, NetworkRigidbody, or NetworkTransform"
 
-**Archive**: WebTransport/NetworkTransform fix 1.2.1; non-controller update 1.10.2; rework 1.20.0.
+**Archive**: WebTransport/`NetworkTransform` fix (v1.2.1), non-controller update (v1.10.2), and unreliable `NetworkTransform`/`NetworkRigidbody` overhaul (v1.20.0); 2026 dev answers emphasize checking server FPS first.
 
-- Distinguish from *prediction* PurrDiction: if `PredictedTransform`, load `prediction/best-practices.md`, not just `NetworkTransform` classic.
-- Mesurer : writer owner/server, double writer (`NetworkTransform`, Rigidbody/CharacterController), buffers/jitter, packet loss, transport WebSocket vs UDP, update phase, payload MTU.
-- Test: an object moving in a straight line, then changing parent, teleport and change owner; compare host, remote, WebGL.
-- Validation: correction rate/jumps, remote accuracy after late join and reconnection; profiler recorded.
+- First attach `StatisticsManager` and check **server FPS** to rule out server/host CPU starvation before tuning interpolation.
+- Separate classic PurrNet (`NetworkTransform`/`NetworkRigidbody`) from PurrDiction (`PredictedTransform`/`PredictedRigidbody`, which requires `prediction/best-practices.md`).
+- Measure: single writer (owner vs server), competing writers (`NetworkTransform` + `Rigidbody`/`CharacterController`), interpolation buffer, packet loss/RTT, WebSocket vs UDP, update timing, and MTU/fragmentation.
+- Test: straight-line movement, reparenting, teleporting, and ownership handoff across host, remote client, and WebGL.
+- Validation: stable server FPS, smooth remote motion after late join/reconnect, and Bandwidth Profiler trace.
 
-## Case E — "New plugins/compilations don't work: Steam CS1061, GetClientPayload, IL2CPP"
+## Case E — "Plugins or builds fail: Steam CS1061, GetClientPayload, UniTask, IL2CPP"
 
-**Archive**: FAQ offers a restart for SteamWorks CS1061; changelog 1.13.2 renames an auth override and 1.19.1 notes build patches.
+**Archive**: FAQ suggests restarting Unity for Steamworks CS1061; v1.12.1 removed bundled `UniTask` and renamed the OpenUPM package; v1.13.2 renamed `GetClientPlayload` → `GetClientPayload`; v1.19.1 patched IL2CPP/stripping builds.
 
-- Capture **text and location** of error C#/ILPP, version Unity, asmdefs, packages, backend Mono/IL2CPP; do not choose a remedy by exception name alone.
-- In an authenticator, `GetClientPayload` replaces an old `GetClientPlayload` typo from a historical revision: control the signature of the really solved class.
-- A Unity/Hub restart can refresh the Steamworks import, but does not repair an absent API or an adversarial package version.
-- Validation: compilation Editor + build target, runtime loading, function test after compilation.
+- Capture the exact C#/ILPP error text and file/line, Unity version, `.asmdef` references, `Packages/manifest.json` (including explicit `UniTask` if used), backend (Mono/IL2CPP), and stripping level.
+- In authenticators, verify the installed `AuthenticationBehaviour<T>` override signature (`GetClientPayload` vs legacy typo).
+- Restarting Unity/Hub can clear stale Steamworks import cache, but will not fix a missing dependency, duplicate Asset Store/UPM install, or incompatible SDK version.
+- Validation: clean Editor compile, target platform build (IL2CPP/dedicated), and runtime smoke test.
 
-## Case F — "A predicted ball appears and then disappears"
+## Case F — "A predicted projectile spawns and then disappears"
 
-**Archive**: PurrDiction has hierarchy, pooling and input fixeds in the v1.2.x–v1.3.x period, but this is not an automatic explanation of any despawn.
+**Archive**: PurrDiction v1.1.0–v1.3.3 fixed hierarchy, pooling, input order, and added warnings for runtime spawns without `hierarchy.Create` (v1.3.3), but never assume an old bug explains a live despawn.
 
-- Verify that the spawn is requested via `INPUT`, executed in `Simulate` and confirmed by **server simulation**; a click Unity/IU without simulation can create a purely speculative object.
-- Provide `STATE` restoreable, `PredictedObjectID`, `PredictedHierarchy`, one-shot extrapolation, policy and deterministic trajectory.
-- Check the NetworkIdentity mirror components according to the separate PurrDiction version of PurrNet.
-- Validation: host, remote client, loss/jitter, late join, spawn/replay/delete, and collision during rollback.
+- Verify spawn is requested via `INPUT`, executed inside `Simulate` via `hierarchy.Create` (never raw `Instantiate`), and confirmed by **server simulation**; spawning from Unity UI/Update creates an unsynced speculative object.
+- Confirm restorable `STATE`, `PredictedObjectID` references, `ModifyExtrapolatedInput` for one-shot triggers, prediction policy, and deterministic trajectory; check Disposable leak checker for `IPredictedData` collections.
+- Check `NetworkIdentity` mirror behavior against the installed `dev.purrnet.purrdiction` version separately from PurrNet core.
+- Validation: host, remote client, artificial loss/jitter, late join, spawn/replay/delete, and rollback collisions.

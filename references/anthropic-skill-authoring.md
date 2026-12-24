@@ -4,7 +4,7 @@
 
 ## Concrete checklist and reason
 
-| Aspect | Criterion v0.9 | Pourquoi |
+| Aspect | Criterion v0.9 | Why |
 | --- | --- | --- |
 | Discovery | `description` to the 3rd person, action **and** triggers, <=1024 characters | This is the metadata read to select the skill |
 | Metadata | `name` tiny / tores <=64 characters, YAML readable frontmatter | Compatibility Agent Skills |

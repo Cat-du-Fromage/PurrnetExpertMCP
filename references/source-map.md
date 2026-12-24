@@ -1,83 +1,48 @@
-# Source map PurrNet
+# PurrNet Source Map
 
-> Initial verification: November 12, 2026. Branches and pages evolve.
+> Last verified: **December 24, 2026**. Branches, packages, and docs evolve; always check the installed package first.
 
-## 1. Official documentation
+## 1. Official website, docs, and AI endpoints
 
-- Index humain : https://purrnet.dev/docs
-- GitHub source index, navigable and versionable : https://github.com/PurrNet/PurrDocs/blob/main/SUMMARY.md
-- Sources Markdown : https://github.com/PurrNet/PurrDocs
-- Installation : https://purrnet.dev/docs/getting-started/installation-setup
-- Minimal Setup : https://purrnet.dev/docs/getting-started/getting-started
-- Network Manager : https://purrnet.dev/docs/systems-and-modules/network-manager
-- Network Rules : https://github.com/PurrNet/PurrDocs/blob/main/systems-and-modules/network-manager/network-rules.md
-- NetworkIdentity : https://purrnet.dev/docs/systems-and-modules/network-identity
-- NetworkBehaviour : https://purrnet.dev/docs/systems-and-modules/network-identity/networkbehaviour
-- RPC : https://purrnet.dev/docs/systems-and-modules/remote-procedure-call-rpc
-- SyncVar : https://github.com/PurrNet/PurrDocs/blob/main/systems-and-modules/network-modules/sync-types/syncvar.md
-- Spawning/Despawning : https://purrnet.dev/docs/systems-and-modules/network-identity/spawning-and-despawning
-- Prediction : https://purrnet.dev/docs/client-side-prediction
+- Docs index: https://purrnet.dev/docs (Markdown source: https://github.com/PurrNet/PurrDocs, TOC: `SUMMARY.md`)
+- Machine-readable docs & MCP: https://purrnet.dev/llms.txt, https://purrnet.dev/llms-full.txt, official PurrNet MCP https://purrnet.dev/api/mcp
+- Free Stuff Fridays (free production services & releases): https://purrnet.dev/free (`/free/relay`, `/free/purrvoice`, `/free/purrbackend`, `/free/host-migration`; 4 of 5 opened as of Dec 24, 2026; Present 5 opens Dec 25, 2026)
+- Package catalog & install pages: https://purrnet.dev/packages, https://purrnet.dev/install
+- Core doc entry points: [Installation](https://purrnet.dev/docs/getting-started/installation-setup), [Minimal Setup](https://purrnet.dev/docs/getting-started/getting-started), [Troubleshooting](https://purrnet.dev/docs/getting-started/troubleshooting), [Releases & Stability](https://purrnet.dev/docs/readme/releases-and-stability), [NetworkManager](https://purrnet.dev/docs/systems-and-modules/network-manager), [Host Migration](https://purrnet.dev/docs/systems-and-modules/host-migration), [PurrDiction](https://purrnet.dev/docs/client-side-prediction), [PurrVoice](https://purrnet.dev/docs/tools/purrvoice-voice-chat), [PurrNet Services / Backend](https://purrnet.dev/docs/services).
 
-The `SUMMARY.md` file is a **yearbook** of subjects, not proof that
-each page corresponds to the installed version. The site has a selector
-"Package versions": check versions in sensitive questions.
+`SUMMARY.md` is a topic index, not proof that a page matches the project's installed version. Check version gates (`{% version %}`) on sensitive questions.
 
-## 2. Repositories officiels
+## 2. Official GitHub repositories & UPM URLs
 
-Organisation : https://github.com/orgs/PurrNet/repositories
+Organization: https://github.com/orgs/PurrNet/repositories
 
-- Core : https://github.com/PurrNet/PurrNet (branche `release` stable,
-  `dev` more recent, but more changing)
-- Docs source : https://github.com/PurrNet/PurrDocs
-- Prediction : https://github.com/PurrNet/PurrDiction
-- Lobby : https://github.com/PurrNet/PurrLobby
-- Dissonance : https://github.com/PurrNet/PurrNet-Dissonance
-- Sample : https://github.com/PurrNet/PurrNet-Incremental-Sample
-- Example/template : https://github.com/PurrNet/game-jam-template
+- **PurrNet** (`dev.purrnet.purrnet`, MIT) — `https://github.com/PurrNet/PurrNet` (`release` = `v1.27.0`, `dev` = `v1.28.0-beta.10`). UPM: `https://github.com/PurrNet/PurrNet.git?path=/Assets/PurrNet#release` (or `#v1.27.0` pinned). Core runtime in `Assets/PurrNet/Runtime/`, examples in `Assets/PurrNet/Examples/`.
+- **PurrDocs** — `https://github.com/PurrNet/PurrDocs` (`main`, 280 public doc pages + 105 admin-only `cheetah/` pages as of Dec 24, 2026).
+- **PurrDiction** (`dev.purrnet.purrdiction`, MIT) — `https://github.com/PurrNet/PurrDiction` (`release` = `v1.6.0`, `dev` = `v1.7.0-beta.3`). UPM: `https://github.com/PurrNet/PurrDiction.git?path=/Assets/PurrDiction#release`.
+- **HostMigration** (`dev.purrnet.host-migration`, MIT, free) — `https://github.com/PurrNet/HostMigration` (`v1.0.1`). UPM: `https://github.com/PurrNet/HostMigration.git?path=/Assets/Tool#v1.0.1`.
+- **PurrServices** (`dev.purrnet.services`, MIT, free) — `https://github.com/PurrNet/PurrServices` (`v1.5.0` stable). UPM: `https://github.com/PurrNet/PurrServices.git?path=Assets/Tool#release`.
+- **PurrBackend** (MIT, free hosted service) — `https://github.com/PurrNet/PurrBackend`.
+- **PurrRelay** (MIT, free hosted service + self-hostable) — `https://github.com/PurrNet/PurrRelay`.
+- **PurrVoice** (`dev.purrnet.voice`, MIT, free) — installed via **Tools -> PurrNet -> PurrNet Packages** or https://purrnet.dev/install/purrvoice (not publicly hosted on GitHub as of Dec 24, 2026).
+- **PurrLobby** (`dev.purrnet.purrlobby`, MIT) — `https://github.com/PurrNet/PurrLobby` (requires `PurrUI`; legacy repo: `PurrNet/PurrNet-Lobby`).
+- **PurrUI** (`dev.purrnet.ui`, MIT) — `https://github.com/PurrNet/PurrUI`, UPM: `https://github.com/PurrNet/PurrUI.git?path=Assets/PurrUI#release`.
+- **EOS Transport** (`dev.purrnet.eostransport`, MIT) — `https://github.com/PurrNet/PurrNetEOSTransport`, UPM: `https://github.com/PurrNet/PurrNetEOSTransport.git?path=/Assets/EOSTransport#release`.
+- **Facepunch** (`dev.purrnet.facepunch`, MIT) — `https://github.com/PurrNet/PurrNet-Facepunch`, UPM: `https://github.com/PurrNet/PurrNet-Facepunch.git?path=/Assets/PurrNetFacepunch#release`.
+- **Conversion Tool** (`dev.purrnet.conversion`, MIT) — `https://github.com/PurrNet/PurrNet-Conversion-Tool`, UPM: `https://github.com/PurrNet/PurrNet-Conversion-Tool.git?path=/Assets/PurrNet-Conversion`.
+- **Dissonance** (`dev.purrnet.dissonance`, MIT) — `https://github.com/PurrNet/PurrNet-Dissonance`.
+- **Samples, binaries & benchmarks**: `PurrNet/PurrNet-Incremental-Sample`, `PurrNet/game-jam-template`, `PurrNet/PurrOpus`, `PurrNet/unity-netcode-benchmark`.
+- **Membership / Studio packages** (see `https://purrnet.dev/packages`): `PurrSave` (`dev.purrnet.saving`, House Cat); `PurrPipes` (`dev.purrnet.purrpipes`), `PurrMonitor` (`dev.purrnet.monitor`), `Platform Orchestrator` (`dev.purrnet.platformorchestrator`), `Diagnostics` (`dev.purrnet.diagnostics`) (Studio).
 
-Core code in `Assets/PurrNet/Runtime/`; package UPM in
-`Assets/PurrNet/package.json`. Examples can also be found in
-`Assets/PurrNet/Examples/`. Check file existence and symbols
-before quoting an implementation.
+## 3. Historical Discord / Stray Help archive
 
-Example of a documented stable installation:
-`https://github.com/PurrNet/PurrNet.git?path=/Assets/PurrNet#release`
+- Pinned immutable revision: `https://github.com/nmban/Purrnet-Stray_Help/tree/e6140a571228044fe670b500e245f6bb370b2e06` (`llms.txt`, `docs/FAQ.md`, `docs/QUICK_REFERENCE.md`, `docs/changelogs/versions.md`, `docs/dev-answers/*.md`).
+- Claims ~15,000 Q&A messages up to v1.20.0; this is **dated testimony**, not current official documentation. Curated triage scenarios live in `references/historical/incident-catalog.json` (only a subset of the archive has been audited). Optional local search uses `scripts/sync_stray_archive.py` and `scripts/search_stray_archive.py`.
+- Known contradictions with current PurrDocs: "latest" version (`1.20.0`), old `BlenMiner` URL, "no Dissonance integration", "PurrTransport dev-only", "PurrVoice paid Early Access", membership vs loaded-scene events, and old callback names. The project's installed source always takes precedence.
 
-## 3. Base historique Discord/Stray Help
+## 4. Targeted lookup workflow
 
-- Index `llms.txt` **Added to commit provided**:
-  https://github.com/nmban/Purrnet-Stray_Help/blob/e6140a571228044fe670b500e245f6bb370b2e06/llms.txt
-- FAQ :
-  https://github.com/nmban/Purrnet-Stray_Help/blob/e6140a571228044fe670b500e245f6bb370b2e06/docs/FAQ.md
-- Quick Reference :
-  https://github.com/nmban/Purrnet-Stray_Help/blob/e6140a571228044fe670b500e245f6bb370b2e06/docs/QUICK_REFERENCE.md
-- History and developers: see the paths listed in `llms.txt`.
-
-The index announces more than 15,000 Q/R and a history up to v1.20.0.
-is **dated testimony**, not current official documentation.
-Avoid importing the entire logs into context at each query.
-
-## 4. Targeted search procedure
-
-1. Read the class name/attribute in the application.
-2. Open `SUMMARY.md` to discover the relevant page.
-3. Search for the symbol in the exact code installed (or commit core repository).
-4. Confirm with the corresponding documentation.
-5. On known bug only, search the FAQ and then the historical answers.
-6. For an addon function, check its **dependence and separate version**.
-
-## New entry points in v0.3
-
-- `references/documentation-map.md` to discover **all** documented categories, not a whitelist of nine files.
-- `references/documentation-policy.md` and `scripts/sync_sources.py` to clone PurrDocs and keep SHA source (without redistributing doc to ZIP).
-- `scripts/docs_catalog.py coverage`: checks critical paths and links SUMMARY, `search`: searches all over the clone, including pages not listed in SUMMARY.
-- `references/purrdiction-best-practices.md` and `references/purrdiction-architecture.md`: mandatory prediction rules.
-- `references/networking-best-practices.md`: module life cycle, authority, RPC and standard PurrNet limits.
-- `scripts/inspect_project.py` covers `dev.purrnet.purrdiction` independently of the core.
-
-## Update v0.7 — Stray Help pinned incidents
-
-- Case verified at historical source `e6140a571228044fe670b500e245f6bb370b2e06`: `references/historical/incident-catalog.json` (35 **sorting scenarios**, not 35 current bugs).
-- Synthetic sources: [`docs/QUICK_REFERENCE.md`](https://github.com/nmban/Purrnet-Stray_Help/blob/e6140a571228044fe670b500e245f6bb370b2e06/docs/QUICK_REFERENCE.md), [`docs/FAQ.md`](https://github.com/nmban/Purrnet-Stray_Help/blob/e6140a571228044fe670b500e245f6bb370b2e06/docs/FAQ.md), [`docs/changelogs/versions.md`](https://github.com/nmban/Purrnet-Stray_Help/blob/e6140a571228044fe670b500e245f6bb370b2e06/docs/changelogs/versions.md).
-- `docs/dev-answers/*.md` files and raw Discord (total advertised: ~15k Q&A messages) are **not all analyzed**. Optional local search after `scripts/sync_stray_archive.py`, via `scripts/search_stray_archive.py`. Do not assume redistribution permission.
-- Known contradictions with current PurrDocs: "last" version, old repo `BlenMiner`, integration Dissonance, serialization of references, membership vs loaded-scene events and old callback names. The exact source of the project takes precedence.
+1. Identify the exact symbol, package, or feature in the user's request.
+2. Check installed C# source (`get_purrnet_api` / `find_api.py`) and package versions (`get_purrnet_project_context` / `inspect_project.py`).
+3. Confirm behavior against synced PurrDocs (`search_purrnet_docs` / `docs_catalog.py` / `references/documentation-map.md`) and version gates (`check_purrnet_compatibility`).
+4. For known bug symptoms only, check `references/historical/incident-catalog.json` via `scripts/historical_issues.py` as hypotheses.
+5. For addons (`dev.purrnet.*`), always verify their separate package ID, version, and dependencies.

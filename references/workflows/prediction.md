@@ -1,27 +1,27 @@
-# Workflow D — Predicted gameplay with PurrDiction
+# Workflow D — Predicted Gameplay with PurrDiction
 
-**Condition**: check `dev.purrnet.purrdiction` separately from `dev.purrnet.purrnet` and read `references/purrdiction-best-practices.md` (BP-01 to BP-10). Open docs `client-side-prediction/{best-practices,input-handling,state-handling,flow,prediction-policies,views-and-interpolation}.md` according to the tasks; API and version in the local package.
+**Precondition**: resolve `dev.purrnet.purrdiction` independently of `dev.purrnet.purrnet` and read `references/purrdiction-best-practices.md` (BP-01 to BP-10). Consult `client-side-prediction/{best-practices,input-handling,state-handling,flow,prediction-policies,views-and-interpolation}.md` as needed, and verify exact signatures against the installed package.
 
-## Phase P0 — Separate input, simulation, state and view
+## Phase P0 — Separate input, simulation, state, and view
 
-- INPUT `IPredictedData`: `GetFinalInput` by tick; `UpdateInput` for button edges (`GetKeyDown`), `SanitizeInput` on server + client, `ModifyExtrapolatedInput` for one-time events. Do not read Input components in the middle of the replay.
-- STATE `IPredictedData<T>`: any mutable state that influences simulation. `GetInitialState`, `GetUnityState` and `SetUnityState` for Unity components to restore.
-- `Simulate`/`LateSimulate`: keep ordinary RPCs, analytics, audio, particles and standard Instantiate outside replay. Use predicted time and randomness.
-- View: `UpdateView`, `LateUpdateView`, `PredictedEvent` depending on the nature of the presentation, verify when effects run on the confirmed timeline.
+- **INPUT** (`IPredictedData`): `GetFinalInput` per tick; `UpdateInput` for button edges (`GetKeyDown`); `SanitizeInput` on server + client; `ModifyExtrapolatedInput` to clear one-shot triggers. Never poll Unity `Input` inside replay.
+- **STATE** (`IPredictedData<T>`): include every mutable value affecting simulation. Use `GetInitialState`, `GetUnityState`, and `SetUnityState` to snapshot/restore Unity components. Dispose every `DisposableList`/`DisposableDictionary`/`DisposableArray`/`DisposableHashSet` in `Dispose()`.
+- **`Simulate` / `LateSimulate`**: keep standard RPCs, analytics, audio, particles, and raw `Instantiate` outside replay. Always use `PredictedHierarchy.Create`/`Delete` (raw `Instantiate` silently fails to sync, and warns in v1.3.3+) and predicted time/randomness.
+- **View**: use `UpdateView`, `LateUpdateView`, and `PredictedEvent` for presentation, verifying when effects fire on the verified vs predicted timeline.
 
-## Phase P1 — Topology and Policy
+## Phase P1 — Topology and prediction policy
 
-Choose `PredictedIdentity<STATE>` / `<INPUT,STATE>` / `StatelessPredictedIdentity` / `PredictedModule` / `DeterministicIdentity` as required. Instances via `PredictedHierarchy.Create/Delete`, `PredictedObjectID` references, `PredictedParent` and predicted visibility rules. Select FullPrediction / PredictedIfOwned / ServerRelay / SoftCorrection; account for ownership, bots, interactions with historical state and replay cost. NetworkIdentity components are version dependent; do not conclude that there is absolute incompatibility.
+Select `PredictedIdentity<STATE>`, `PredictedIdentity<INPUT, STATE>`, `StatelessPredictedIdentity`, `PredictedModule`, or `DeterministicIdentity` as needed. Use `PredictedHierarchy.Create`/`Delete`, `PredictedObjectID` references, `PredictedParent`, and predicted visibility (`HideFrom`/`ShowTo`). Choose `FullPrediction`, `PredictedIfOwned`, `ServerRelay`, or `SoftCorrection` based on ownership, bots, historical interaction, and replay budget. `NetworkIdentity` mirroring on predicted prefabs depends on the installed PurrDiction version (`< 1.4.0` vs `>= 1.4.0`).
 
-## Phase P2 — Minimum integration
+## Phase P2 — Minimal integration
 
-Avoid competing writers `NetworkTransform` and `PredictedTransform`, undisposed collections, static modules created conditionally by peer, direct references to objects recreated during rollback. See `references/prediction/real-world-recipes.md`, `prediction/predicted-modules.md`, `prediction/physics-and-collisions.md`.
+Prevent competing writers (`NetworkTransform` vs `PredictedTransform`), undisposed `Disposable*` collections (verify with the Disposable leak checker), peer-conditional static modules, and direct object references recreated during rollback. Check Unity Domain Reload behavior if troubleshooting older `< 1.2.0` PurrDiction installs. See `references/prediction/real-world-recipes.md`, `prediction/predicted-modules.md`, and `prediction/physics-and-collisions.md`.
 
 ## Phase P3 — Verify
 
-- **Prove compilation and Inspector settings** PredictionManager, physics providers, predicted prefabs, tick.
-- Test A: one-tick input, client/server state, correction and visibility without duplicate audio or UI effects.
-- Test B: latency and packet loss, replay, one-shot input stays cleared in extrapolation.
-- Test C : projectile / spawn, ownership change, parenting, deletion, pooling, late join.
-- Test D: policy fallback/soft correction, out-of-order, tick frequency and different FPS.
-- For BP-01 through BP-10, record verified, justified N/A, failed or unverified. Without Unity access, the maximum evidence level is D2.
+- **Compile and verify Inspector setup**: `PredictionManager`, physics providers, predicted prefabs, and tick rate.
+- **Test A**: one-tick input, client/server reconciliation, and visibility without duplicate audio/VFX/UI effects.
+- **Test B**: simulated latency and packet loss, rollback replay, and one-shot input cleared during extrapolation.
+- **Test C**: predicted projectile/spawn (`hierarchy.Create`), ownership transfer, parenting, deletion, pooling, Disposable leak check, and late join.
+- **Test D**: policy fallback / soft correction, out-of-order packets, tick rate, and mismatched client/server FPS (verify server FPS with `StatisticsManager`).
+- Record BP-01 through BP-10 as verified, justified N/A, failed, or unverified. Without Unity execution, maximum evidence is D2.

@@ -1,36 +1,36 @@
-# Workflow B — Repair a bug without assigning a cause prematurely
+# Workflow B — Fix a Bug Without Assigning Cause Prematurely
 
-## 0. Collecting evidence
+## 0. Collect evidence
 
-Request/Search, without repetition: exact description, host/dedicated/client role, version PurrNet/PurrDiction, OS/build vs Editor, transport, minimal repro, separate logs `server.log` and `Player.log`, lock package. Capture "anticipated/observed" and number of players.
+Gather without repetition: exact symptom, host/dedicated/client role, resolved PurrNet and PurrDiction versions/commits, OS/build vs Editor, transport, minimal reproduction, separate `server.log` and `Player.log`, and `Packages/packages-lock.json`. Record expected vs observed behavior and player count.
 
 ## 1. Controlled reproduction
 
-Set the matrix: Editor host (server+local client), remote client, dedicated (without local client), late client; compare logs. A plausible correction without replicated scenario must be presented as a hypothesis.
+Run the matrix: Editor host (server + local client), remote client, dedicated server (no local client), and late-joining client; compare logs. Present any plausible fix without a reproduced scenario as an unverified hypothesis.
 
-## 2. Decision tree of symptoms
+## 2. Symptom decision tree
 
-| Symptoms | First check, then docs |
+| Symptom | First checks, then docs |
 |---|---|
-| RPC missing | spawn, ownership, observers, connections, channel and host/client role ; `core/messaging-and-mtu.md` |
-| RPC doubled | `OnSpawned(bool asServer)` host, repeated subscriptions, `runLocally`, server call + client |
-| World empty on dedicated | `isHost`, client-only `ObserversRpc` that initializes the server, spawn server, scenes in build |
-| Connect loop instantly | `StartClient` async; transitional `Disconnected` state, auto-start and port |
-| Transform jitter | more than one writer, ownership, sync buffer, Rigidbody patch, transport, FPS/latency |
-| Empty state on late join | `SyncVar/SyncList` initial status, observers, stage loading, pooling, late subscription |
-| Build IL2CPP | .asmdef, stripping, packer/codegen type, installed versions, log exact |
-| Predicted correction | unrestored state, external input in `Simulate`, non-idempotent effect, policy, versions |
+| Missing RPC | spawn state, ownership, observers, connection state, channel, and host/client role; `core/messaging-and-mtu.md` |
+| Duplicate RPC | `OnSpawned(bool asServer)` dual host call, repeated subscriptions, `runLocally`, server + client invocation |
+| Empty world on dedicated | `isHost` gates, client-only `ObserversRpc` initializing server state, server spawn path, Build Settings scenes |
+| Instant connect loop | `StartClient` is async; transient `Disconnected` state, `NetworkManager` auto-start flags (MPPM roles do not drive PurrNet), port |
+| Transform jitter | check `StatisticsManager` **server FPS** first, then competing writers, ownership, interpolation buffer, Rigidbody sync, transport, RTT |
+| Empty state on late join | `SyncVar`/`SyncList` initial state, observers, `onPlayerLoadedScene`, DDOL rule (`AlwaysIncludeDontDestroyOnLoadScene`), pooling, late subscriptions |
+| Serialization / IL2CPP build | `.asmdef`, code stripping, `Tools -> PurrNet -> Features -> Debug -> Enable Delta Validator` (`PURR_DELTA_CHECK`), `Type Hash Resolver`, installed versions, exact compiler log |
+| Predicted correction | unrestored `STATE`, external input inside `Simulate`, raw `Instantiate` instead of `hierarchy.Create`, non-idempotent effect, policy, PurrDiction version |
 
-See `references/tools/troubleshooting-playbook.md`, `references/dedicated-server.md` and `references/historical/triage-playbook.md`.
+See `references/tools/troubleshooting-playbook.md`, `references/tools/diagnostics.md`, `references/dedicated-server.md`, and `references/historical/triage-playbook.md`.
 
-## 3. History = track, not diagnosis
+## 3. History is a lead, not a diagnosis
 
-`python scripts/historical_issues.py "<SYMPTOM>" --project <PROJECT> --json`. Compare the historical fix with the installed version and the current code. A bug "corrected in 1.2.1" **does not explain** the same symptom in 1.25.0 without proof of regression.
+Run `python scripts/historical_issues.py "<SYMPTOM>" --project <PROJECT> --json`. Compare the archived fix milestone against the installed package version and current source. A bug "fixed in v1.2.1" **does not explain** the same symptom on v1.27.0 without regression evidence.
 
-## 4. Isolate and fix the cause
+## 4. Isolate and fix root cause
 
-Produce a testable cause: `“Server state is missing before the RPC is sent”`, not `“PurrNet issue”`. Change the minimum area. Do not place `runLocally: true` on all RPC without discernment; often prefer an explicit call from server logic + RPC purely client. Avoid replacing transport/dependence if logs point to a double subscription.
+State a testable cause (e.g. `"Server state is uninitialized before the RPC fires"`), not `"PurrNet bug"`. Keep the patch minimal. Do not sprinkle `runLocally: true` on every RPC indiscriminately; often an explicit server logic call plus a client-only RPC is clearer. Avoid swapping transports or dependencies when logs point to a double subscription or server FPS drop.
 
-## 5. Regression
+## 5. Regression verification
 
-Even reproduce BEFORE, host+dedicated if applicable, two clients, late join, network loss and version. If impossible, provide reproduction script and logging steps. Results observed and not observed according to `references/validation/acceptance.md`.
+Re-run the BEFORE scenario on host + dedicated (if applicable), two clients, late join, simulated packet loss, and target build. If runtime execution is unavailable, provide the exact reproduction script and log instrumentation. Report observed vs unobserved gates per `references/validation/acceptance.md`.

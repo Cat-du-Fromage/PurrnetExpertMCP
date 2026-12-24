@@ -1,13 +1,19 @@
-# Authority, ownership and Network Rules
+# Authority, ownership, and NetworkRules
 
-**Official source**: `systems-and-modules/network-manager/network-rules.md`, `systems-and-modules/network-identity/ownership.md`, `network-identity/spawning-and-despawning/client-spawning-validation.md`, `terminology/server-auth-safe.md`, `terminology/client-auth-everyone-unsafe.md`.
+**Official sources**: `systems-and-modules/network-manager/network-rules.md`, `systems-and-modules/network-identity/ownership.md`, `network-identity/spawning-and-despawning/client-spawning-validation.md`, `terminology/server-auth-safe.md`, `terminology/client-auth-everyone-unsafe.md`.
 
-- Each mechanism must define initiator, authorized actor, validation, authoritative data and receivers. Being owner does not imply being allowed to do *all* transactions on children/identities.
-- `Network Rules` influence spawn, despawn, ownership, RPC and synchronization. A `Everyone` or `Unsafe` rule accelerates prototyping but does not guarantee ** any anti-triche protection**; for economy/PvP, use server validation and restrictive permissions.
-- `ServerRpc(RequireOwnership: false)` opens calls more widely; explicitly validate author and conditions. `RequireOwnership` and `RunLocally` options can overload rules: check the attribute actually installed.
-- Spawns possible client according to rules: check and reject illegitimate prefabs/positions/ownership via the validation of spawning; do not trust a `NetworkIdentity` transmitted by the client.
-- Change of ownership: processing initialization, observers, `ownerOnly` data, server-side cleaning and persistence. For `ownerOnly` see `sync-types.md`: the old owner retains its last value locally.
-- PurrDiction policies regulate ** client timeline**, not the server authority; do not confuse them with `Network Rules`.
+- Define initiator, authorized actor, validation logic, authoritative state, and receivers for every feature. Owning an object does not grant unrestricted rights over child identities or server state.
+- **`NetworkRules` presets** (`Assets/PurrNet/Defaults/NetworkRules/`): **`ServerStrict`** (authoritative server default for competitive games), **`ServerOwner`** (balanced server + owner), **`Unsafe`** (prototyping only — zero anti-cheat), **`Unsafe-HostMigration`**, and **`Unsafe-Persistent`**.
+- **Runtime mutation warning**: `NetworkRules` is a shared `ScriptableObject` asset. Before calling runtime mutators like `SetSceneCleanupModeOnDisconnect(mode)`, clone it: `var copy = Instantiate(rules); copy.SetSceneCleanupModeOnDisconnect(mode); networkManager.SetNetworkRules(copy);`.
+- Key rule groups: `SpawnRules` (`spawnAuth`, `despawnAuth`, `defaultOwner`, `propagateOwnershipByDefault`, `despawnIfOwnerDisconnects`, `cleanupSpawnedObjects`, `includeInstantiatedSceneObjects`, `autoSpawnOnInstantiate`, `autoSpawnOnInstantiateAsync`), `OwnershipRules`, `RpcRules` (`ignoreRequireServerAttribute`, `ignoreRequireOwnerAttribute`, `targetRpcsCanTargetServer`), `NetworkSceneRules` (`removePlayerFromSceneOnDisconnect`, `sceneCleanupModeOnDisconnect`, `alwaysIncludeDontDestroyOnLoadScene` → `ShouldAlwaysIncludeDontDestroyOnLoadScene()`), `HostMigrationRules` (`migrateAsHost`, `sharePlayerCookiesWithPeers`), `AddressableRules`, `VisibilityRules`, `NetworkTransformRules`, `NetworkIdentityRules`, `MiscRules`.
+- **Authority & host sender traps**:
+  - `[ServerRpc(requireOwnership: false)]` widens callers; always validate `RPCInfo.sender` and gameplay rules server-side (camelCase params: `requireOwnership`, `runLocally`, `requireServer`).
+  - **Listen-host trap**: when a listen host calls a `[ServerRpc]` from its own local client, **`info.sender.isServer` is `false`** (it represents the host's client `PlayerID`) — check **`info.asServer`** (or `isServer`) instead of `info.sender.isServer`.
+  - **`isController` vs `IsController(...)`**: `identity.isController` checks ownership (`isOwner` when owned, else server); `IsController(bool ownerAuth)` and `IsController(PlayerID?, bool ownerAuth, bool asServer)` evaluate explicit `ownerAuth` flags used by components like `NetworkTransform`/`NetworkAnimator`.
+  - Runtime context guards: `[Server]`, `[Owner]`, `[Client]`, and `[GuardFailureAction]`.
+- When client spawning is allowed, attach a server `onClientSpawnValidate` validator to reject unauthorized prefabs/positions/quotas; never trust client-supplied `NetworkIdentity` values.
+- Ownership changes: handle initialization, observers, `ownerOnly` data (old owner keeps its last local copy — purge before transfer if sensitive), and server cleanup.
+- PurrDiction `PredictionPolicy` controls **client simulation timelines**, not `NetworkRules` authorization.
 
-## Revue hostile
-Non-owner client calls RPC, falsifies parameter, attempts to purchase negative, spawn a prefab not allowed, spammes several times the same message. Check dedicated server and host.
+## Hostile review
+Test non-owner RPC calls, host vs client `RPCInfo.asServer`, forged parameters, negative currency/quantities, disallowed prefab spawns, and message spam on both host and dedicated server.

@@ -17,7 +17,7 @@ from .search import lookup_document, search_docs
 
 ProjectPath = Annotated[str, Field(min_length=1, max_length=1024, description="Absolute local Unity project directory.")]
 Symbol = Annotated[str, Field(min_length=1, max_length=250)]
-Product = Literal["purrnet", "purrdiction", "all"]
+Product = Literal["purrnet", "purrdiction", "cheetah", "all"]
 READ_ONLY = ToolAnnotations(read_only_hint=True, open_world_hint=False)
 
 
@@ -50,9 +50,10 @@ def create_server(docs: Path) -> MCPServer:
         project: ProjectPath | None = None,
         limit: Annotated[int, Field(ge=1, le=20)] = 6,
     ) -> dict[str, Any]:
-        """Call to find official guidance about RPCs, Sync Types, permissions, scenes, visibility or prediction.
+        """Call to find official guidance about RPCs, Sync Types, permissions, scenes, visibility, services, host migration or prediction.
 
         Use an exact symbol or a short question. Supply the project for version warnings.
+        product="all" searches Unity PurrNet and PurrDiction docs (excluding unlaunched Cheetah unless product="cheetah").
         Returns short excerpts and commit-pinned links. Pass a returned path.md:line to
         check_purrnet_compatibility with the project to read the indexed passage and its gates.
         """
@@ -77,9 +78,13 @@ def create_server(docs: Path) -> MCPServer:
                 return lookup_installed(symbol, inspect_project(project))
             parts = symbol_parts(symbol)
             # A natural-language OR hit is not evidence that a qualified API exists.
-            hits = search_docs(docs, parts[-1][0], "all", 5, None)["results"]
+            qualified_query = " ".join(part[0] for part in parts)
+            hits = search_docs(docs, qualified_query, "all", 5, None)["results"]
             identifier = re.compile(r"\b" + re.escape(parts[-1][0]) + r"\b")
             matches = [item for item in hits if identifier.search(" ".join((item["title"], item["section"], item["excerpt"])))]
+            if not matches and len(parts) > 1:
+                hits = search_docs(docs, parts[-1][0], "all", 5, None)["results"]
+                matches = [item for item in hits if identifier.search(" ".join((item["title"], item["section"], item["excerpt"])))]
             return {
                 "symbol": symbol, "status": "signature_unverified" if matches else "requires_source_inspection",
                 "results": [], "documentation_references": matches,

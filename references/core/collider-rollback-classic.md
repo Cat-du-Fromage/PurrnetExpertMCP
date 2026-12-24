@@ -1,32 +1,31 @@
-# Collider Rollback classic versus Lag Compensation from PurrDiction
+# Classic ColliderRollback vs PurrDiction Lag Compensation
 
-**Sources**: `systems-and-modules/collider-rollback.md` and `client-side-prediction/lag-compensation.md`, `client-side-prediction/security.md`.
+**Sources**: `systems-and-modules/collider-rollback.md`, `client-side-prediction/lag-compensation.md`, `client-side-prediction/security.md`.
 
-## Choose without mixing the timelines
+## Choose without mixing timelines
 
-| Architecture de gameplay | Mechanism | Where to solve the impact? |
+| Gameplay architecture | Mechanism | Where hit verdict runs |
 | --- | --- | --- |
-| `NetworkIdentity` Classic + Authoritative Server Move | `ColliderRollback` and Tick/Latency Server Control | On the server, after checking the request |
-| `PredictedIdentity` with PurrDiction | `predictionManager.lagCompensation`, `lagCompensationTick` during `Simulate` | Predicted timeline, authoritative server result |
-| Totally own-auth and not validated | None guarantees the anti-cheat alone | Review the authority before dealing with the hit |
+| Classic `NetworkIdentity` + server-authoritative movement | `ColliderRollback` + `RollbackModule` (`Raycast`, `SphereCast`, `BoxCast`, `CapsuleCast`, overlaps/checks at `preciseTick`) | On the server after validating the client's shot request |
+| `PredictedIdentity` with PurrDiction (`>= 1.4.0`) | `ColliderRollback` + `predictionManager.lagCompensation` with `lagCompensationTick` inside `Simulate` | Predicted timeline; authoritative verdict on the server (`v1.5–1.6+` also rewinds relayed targets further to viewer time) |
+| Pure unvalidated owner-auth | Neither provides anti-cheat alone | Fix authority before trusting hit detection |
 
-## Classic hit-validation fireworkflow
+## How PurrNet's `ColliderRollback` works (classic workflow)
 
-1. Enable the `ColliderRollback` component on the affected colliders and set the history according to the docs and package.
-2. The client transmits a **shooting intent** (direction and tick/latency), never a "I touched X" decision accepted directly.
-3. The server checks `RPCInfo.sender`/owner, ammunition, cooldown, old bounded tick and plausible origin.
-4. The server performs the test via `ColliderRollback` of its version. Do not import an old signed copy of a Discord message.
-5. The damage is calculated and applied on the server side. Visual impact is diffused without confusing feedback and decision.
+- **Zero scene-collider movement**: PurrNet's `RollbackModule` transforms/bends query rays into each recorded collider's historical local space **without moving live Unity colliders** — avoiding physics broadphase rebuilds and side effects on other queries.
+1. Attach `ColliderRollback` to target colliders and configure `_storeHistoryInSeconds` (or register explicitly via `RegisterCollider` / `RollbackModule.Register`).
+2. The client sends **shot intent** (origin/direction and tick/latency context), never an unverified "I hit player X for 80 damage" verdict.
+3. The server validates `RPCInfo.sender`/owner (`info.asServer` on host), ammo, cooldown, plausible shot origin, and clamps the requested rollback window.
+4. The server queries `RollbackModule` (`Raycast`, `SphereCast`, `BoxCast`, `CapsuleCast`, `CheckSphere`, etc. in 3D or 2D) at the validated `preciseTick` (in `v1.26.0+`, `RollbackModule.Capture(tick, collider)` supports explicit tick capture and one-sided gap interpolation).
+5. Server calculates and applies damage; cosmetic hit effects broadcast separately from the authoritative verdict.
 
 ## Anti-patterns
 
-- Compare two locally rendered positions and announce a validated hit.
-- Make two simultaneous rollbacks (ColliderRollback Classic and LagCompensation PurrDiction) for the same actor without a conversion plan.
-- Trust an arbitrarily old tick transmitted by client: limited clearing window.
-- Apply the damage to an observer RPC so that "all see the same".
+- Trusting client-rendered collision results directly for authoritative damage.
+- Mixing classic `NetworkIdentity.rollbackTick` with PurrDiction `lagCompensationTick` (different tick spaces).
+- Accepting arbitrarily old client timestamps without bounding max lag compensation.
+- Applying gameplay damage inside an `[ObserversRpc]` so "everyone sees the same thing."
 
-## Scenarios
+## Scenarios to test
 
-A valid 100 ms shot, a shot beyond the allowed window, a hidden player, a changing stage player, a malicious owner and a hit in the presence of loss of packages. Measure the gap between rendered client and verdict server.
-
-**status**: decision guide; no complete scratchcast code is guaranteed compileable without checking the installed version.
+Valid 100 ms RTT shot, shot beyond max rollback window, hidden/culled target, scene-changing target, malicious client sending forged ticks, and shots under packet loss. Measure gap between client visual and server verdict.

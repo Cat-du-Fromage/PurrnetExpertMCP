@@ -138,11 +138,14 @@ def coverage(docs: Path, index: Path) -> int:
     return 1 if missing or missing_summary or missing_index or stale_index or wrong_hashes else 0
 
 
-def search(docs: Path, term: str, section: str, maxhits: int):
+def search(docs: Path, term: str, section: str, maxhits: int, include_cheetah: bool = False):
     matches = 0
     term_lower = term.casefold()
+    allow_cheetah = include_cheetah or section.rstrip('/') == 'cheetah' or section.startswith('cheetah/')
     for p in md_files(docs):
         rel = p.relative_to(docs).as_posix()
+        if not allow_cheetah and rel.startswith('cheetah/'):
+            continue
         if section and not rel.startswith(section.rstrip('/') + '/') and rel != section:
             continue
         try:
@@ -172,6 +175,7 @@ def main():
     s.add_argument('term')
     s.add_argument('--section', default='')
     s.add_argument('--limit', type=int, default=50)
+    s.add_argument('--include-cheetah', action='store_true', help='Include unlaunched cheetah/ pages')
     args = p.parse_args()
     docs = args.docs.expanduser().resolve()
     if not docs.is_dir() or not (docs / 'SUMMARY.md').is_file():
@@ -188,7 +192,7 @@ def main():
         return 0
     if not args.term.strip() or not (1 <= args.limit <= 1000):
         p.error('Search term must be non-empty, limit 1..1000')
-    return search(docs, args.term, args.section, args.limit)
+    return search(docs, args.term, args.section, args.limit, args.include_cheetah)
 
 
 if __name__ == '__main__':

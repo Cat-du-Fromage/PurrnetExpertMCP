@@ -134,7 +134,8 @@ class ActivationTests(unittest.TestCase):
                 self.assertTrue((ROOT/'references'/rel).is_file(),(item['id'],rel))
 
     def test_transparent_test_limits(self):
-        self.assertIn('NOT actual LLM',(ROOT/'scripts/trigger_probe.py').read_text())
-        self.assertIn('Non exécuté',(ROOT/'QUALITY_REPORT.md').read_text())
+        self.assertIn('NOT actual LLM',(ROOT/'scripts/trigger_probe.py').read_text(encoding='utf-8'))
+        report=(ROOT/'QUALITY_REPORT.md').read_text(encoding='utf-8')
+        self.assertTrue('Not Executed' in report or 'Non exécuté' in report)
 
 if __name__=='__main__':unittest.main(verbosity=2)

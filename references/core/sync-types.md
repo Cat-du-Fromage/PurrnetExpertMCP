@@ -1,20 +1,27 @@
-# Sync Types and choice of mechanism
+# Sync Types and choosing a replication mechanism
 
-**Official sources**: `systems-and-modules/network-modules/sync-types/README.md` and its pages (`syncvar.md`, `validated-syncvar.md`, `synclist.md`, `syncdictionary.md`, `synclazyref.md`, `syncevent.md`, `synctimer.md`, `syncinput.md`, `synclist-1.md`, `synclist-1-1.md`, `synchashset.md`), `network-modules/owner-only.md`.
+**Official sources**: `systems-and-modules/network-modules/sync-types/README.md` (`syncvar.md`, `validated-syncvar.md`, `synclist.md`, `syncdictionary.md`, `synchashset.md`, `synclazyref.md`, `syncevent.md`, `synctimer.md`, `syncinput.md`), `network-modules/syncbigdata/README.md`, `network-modules/owner-only.md`.
 
-## Choose
-- `SyncVar<T>`: replicated durable status, onChanged events, default server authority or explicit `ownerAuth`.
-- `ValidatedSyncVar<T>`: Reactive change by owner with server validation and failure return; review `serverValidation`, `onValidationFail`, version and obsolete ACK cases.
-- `SyncList`, `SyncDictionary`, `SyncArray`, `SyncQueue`, `SyncHashset`: synchronized collections; check serialization of elements, observation update and late join, memory cost/bandwidth.
-- `SyncLazyRef`: synchronised reference (check resolution, disappearance and load); GameObject in SyncList is not equivalent to a serialized network identifier.
-- `SyncEvent`: occurrence; does not replace a `SyncVar` for durable status.
-- `SyncTimer`: synchronised and reconciled timer; distinguishing authority and resynchronization intervals.
-- `SyncInput<T>`: input sent owner→server for server gameplay, alternative **simpler but more sensitive to latency** than client-side prediction; prefer to a RPC per frame if the design accepts the delay.
+## Choose (exact constructors & semantics)
+- **`SyncVar<T>`**: replicated durable value with `onChanged(T)` and `onChangedWithOld(T old, T new)`. Ctor: `SyncVar(T initialValue = default, float sendIntervalInSeconds = 0f, bool ownerAuth = false, bool ownerOnly = false)`.
+- **`ValidatedSyncVar<T>`**: optimistic owner write with **multicast `serverValidation(T oldValue, T newValue)`** (all subscribed validators must pass), stale-ACK packet-ID guard, owner-side `onValidationFail(T failedValue, T authoritativeValue)`, `onChanged(T, bool serverValidated)` (2 args), and `onChangedWithOld(T, T, bool)` (3 args). Ctor: `ValidatedSyncVar(T initialValue = default)` (no `ownerOnly` param).
+- **Collections**:
+  - `SyncList<T>(bool ownerAuth = false, bool ownerOnly = false)` (plus `List<T>` overload)
+  - **`SyncDictionary<TKey, TValue>(bool ownerAuth = false, bool useForceSend = false, bool ownerOnly = false)`** — **2nd-arg trap**: passing a 2nd positional `bool` sets **`useForceSend`**, NOT `ownerOnly`! Use named `ownerOnly: true`.
+  - **`SyncHashSet<T>(bool ownerAuth = false, bool ownerOnly = false)`** (capital `S`)
+  - `SyncArray<T>(int length = 0, bool ownerAuth = false, bool ownerOnly = false)`
+  - `SyncQueue<T>(bool ownerAuth = false, bool ownerOnly = false)`
+- **`SyncLazyRef<T>(bool ownerAuth = false, bool ownerOnly = false)`** (`where T : NetworkIdentity`): deferred cross-scene reference via `GlobalNetworkID`; `onChanged(T old, T new)`.
+- **`SyncEvent` / `SyncEvent<T1..T5>(bool ownerAuth = false, bool ownerOnly = false)`**: one-off synchronized events (0 to 5 type params); does not replace `SyncVar` for durable state.
+- **`SyncTimer(bool ownerAuth = false, float reconcileInterval = 3, bool manualUpdate = false, bool ownerOnly = false)`**: reconciled countdown (`remaining`, `Advance(float)` when `manualUpdate: true`, `onTimerStart/End/SecondTick/Paused/Resumed`).
+- **`SyncInput<T>(T defaultValue = default, float hostPing = 0f)`** (`where T : unmanaged, IEquatable<T>`): owner→server input stream (`onChanged`, `onSentData`, `hostPing` delay simulation) — simpler than PurrDiction at the cost of RTT.
+- **Large payloads, assets & files**: **`SyncBigData(bool ownerAuth = false, int maxKBPerSec = 15, bool ownerOnly = false)`** (`onSyncStatusChanged`), **`SyncAsset<T>`** / **`SyncTextureAsset`**, **`SyncFile<T>`** / **`SyncRawFile`** / **`SyncSpriteFile`** / **`SyncTextureFile`** (`onDataChanged`).
+- **`ReliableDeltaStream<T>(IStableHashable ...)`** (`where T : unmanaged, IEquatable<T>`): reliable delta-encoded stream requiring a stable hashable key.
 
-## ownershipOnly and ownership
-`ownerOnly: true` actually filters the sending of a module to the owner, not only its rendering; the old owner ** retains its last local value after transfer**. If sensitive, purge/transform the status *before* change to own and control the privacy strategy. New owner receives the current state, non-owners do not receive the updates. `ownerOnly` fixed during the life of the module; `ownerAuth` allows the write owner but does not constitute a business validation.
+## `ownerOnly` and ownership
+`ownerOnly: true` filters sends to the owner, not just rendering; **after ownership transfer, the previous owner retains its last local copy**. Purge or redesign before transferring sensitive data. Custom `NetworkModule` subclasses can also declare `public override bool ownerOnly => true;`.
 
-**Module constraints**: fields/properties reported to the time compile; not `List<SyncVar<...>>`, not replaced after spawn, initialize in `OnInitializeModules`. See `network-modules.md`.
+**Module constraints**: declare as fields/properties at compile time — never `List<SyncVar<T>>`, never reassign after spawn, initialize in declaration/ctor or `OnInitializeModules()`. See `network-modules.md`.
 
 ## Tests
-Late join, ownership transfer, observation, client malveillant, spam, packet loss, changements de valeur rapides, payload volumineux.
+Late join, ownership transfer, observer changes, multicast `ValidatedSyncVar` rejection + stale ACKs, `SyncDictionary` named `ownerOnly: true`, packet loss, and large payloads.

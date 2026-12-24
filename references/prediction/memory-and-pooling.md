@@ -1,13 +1,13 @@
-# Memory, History and Predicted Pooling
+# Memory, history, disposable collections, and predicted pooling
 
-**Source** `client-side-prediction/disposable-collections.md`, `best-practices.md`, `predicted-hierarchy.md`, `predicted-modules/README.md`.
+**Sources**: `client-side-prediction/disposable-collections.md`, `best-practices.md`, `predicted-hierarchy.md`, `predicted-modules/README.md`.
 
-- States and buffers are duplicated and arranged at high frequency. Use adapted collections `DisposableList<T>`, `DisposableDictionary<K,V>`, `DisposableArray<T>`, manufactured by `Create(...)` and released via `STATE.Dispose`.
-- Do not make `var second = first;` then two `Dispose()` from the shared struct collection. Use `.Duplicate()` and implement `IDuplicate<T>` on composite states with buffers. `IEquatable<T>` can help packers/delta for expensive states.
-- Scratch allocations use pools with `Instantiate`/`Destroy` specific to local collections; do not confuse with `Instantiate` Unity network objects.
-- `PredictedObjectID` are persistent handles, a GameObject/Component reference can be invalidated by reconciliation, suppression or re-pool. Solve for each relevant use.
-- Collections of physical contacts are valid in the callback, not beyond. Do not keep external callback/event to a dynamic module whose life has ended.
-- `PURR_LEAKS_CHECK` in Editor allows tracking allocations on certain versions; compile and verify the directive before recommending.
+- States and history buffers are duplicated and pruned every tick. For dynamic collections inside `STATE`, use `PurrNet.Pooling` disposable types: **`DisposableList<T>`**, **`DisposableDictionary<K,V>`**, **`DisposableHashSet<T>`**, and **`DisposableArray<T>`** — create via `.Create(...)` and dispose inside `STATE.Dispose()`.
+- Never share a disposable buffer across shallow struct copies (`var b = a;` followed by two `Dispose()` calls). Call `.Duplicate()` and implement **`IDuplicate<T>`** on composite state structs containing disposable collections. Implement `IEquatable<T>` when state equality/delta comparison is non-trivial.
+- **Prefab pooling (`v1.5.0+`)**: `PredictedPrefab.pooling` (`PoolSettings`) is **`[Obsolete]`** — configure **`PredictedPrefab.pooled`** and **`PredictedPrefab.warmupCount`** instead. Handle per-identity pool recycling cleanly via **`OnAddedToPool()`** and **`OnRemovedFromPool()`** (and `ReleaseStateForPool()` on custom `PredictedModule`s).
+- Store stable **`PredictedObjectID`** / **`PredictedComponentID`** handles (`==`/`!=` in `v1.5.0+`) instead of raw `GameObject`/`Component` references, which invalidate across rollback, deletion, and pool reuse.
+- Physics contact lists (`PhysicsCollision` / contact buffers) are valid only inside the physics callback; never retain them across ticks. Clear external listeners when a dynamic `PredictedModule` disposes (`onDisposed`).
+- `PURR_LEAKS_CHECK` in the Editor tracks leaked disposable allocations; verify the define in your installed package before relying on it.
 
 ## Tests
-1000 repeated spawns/despawns, rollback every 3 ticks, long replay, pool, double disposes, collision contact expired, heap allocation delta and profile history.
+1000 repeated spawns/despawns, rollback every few ticks, long replays, `OnAddedToPool`/`OnRemovedFromPool` state reset, double-dispose checks, expired contact references, and heap allocation profiling.

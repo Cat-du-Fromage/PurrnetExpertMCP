@@ -1,31 +1,32 @@
-# Serialization PurrNet: diagnostic path and recipes
+# PurrNet Serialization: diagnostic path and recipes
 
-**Docs** : [Custom types](https://purrnet.dev/docs/systems-and-modules/bitpacker-serialization/networking-custom-classes-structs-and-types), [Async](https://purrnet.dev/docs/systems-and-modules/bitpacker-serialization/async-serialization-packing), [Delta](https://purrnet.dev/docs/systems-and-modules/bitpacker-serialization/delta-packers), [SyncBigData](https://purrnet.dev/docs/systems-and-modules/network-modules/syncbigdata), [Type Hash Resolver](https://purrnet.dev/docs/tools/type-hash-resolver).
+**Docs**: [Custom types](https://purrnet.dev/docs/systems-and-modules/bitpacker-serialization/networking-custom-classes-structs-and-types), [Async](https://purrnet.dev/docs/systems-and-modules/bitpacker-serialization/async-serialization-packing), [Delta](https://purrnet.dev/docs/systems-and-modules/bitpacker-serialization/delta-packers), [SyncBigData](https://purrnet.dev/docs/systems-and-modules/network-modules/syncbigdata), [Type Hash Resolver](https://purrnet.dev/docs/tools/type-hash-resolver).
 
 ## Which mechanism to choose?
 
-- Primitive, struct or supported class: packer/codegen automatically if actually saved.
-- `IPackedAuto`: Explain support for a type that needs to be auto-packed, including Broadcast outside NetworkBehaviour.
-- `IPackedSimple` / `IPacked`: manual serializer when format is under control. Inspect `Packer` and `BitPacker` installed for real signature; do not invent overloads.
-- `IAsyncPackable`: prepack preparation and rehydration after a pack, e.g. Addressables; `[DontPack]` removes nontransferable references from payload.
-- `SyncBigData` / `SyncTextureFile`: large and asynchronous bytes with configured flow rate; reception is not immediate, provide download/cancell status.
+- Supported primitives, structs, classes, and `Unity.Mathematics` types (`v1.26.0+`): compile-time codegen packer.
+- `IPackedAuto`: opt-in auto-packing, including Broadcast types outside `NetworkBehaviour`.
+- `IStandaloneSerializable`: prevent serializer cascading into base/derived types.
+- `IPackedSimple` / `IPacked`: custom manual serializer when exact wire format matters; inspect installed `Packer` / `BitPacker` signatures.
+- `IAsyncPackable`: async pre-pack and post-unpack hydration (e.g., Addressables), returning **`ValueTask<IAsyncPackable>`**; mark non-networked fields `[DontPack]`.
+- `SyncBigData`, `SyncFile<T>` (`SyncRawFile`, `SyncSpriteFile`, `SyncTextureFile`), `SyncAsset<T>` (`SyncTextureAsset`): rate-limited async byte/file/texture transfers; handle download progress and cancellation.
 
-## Pseudo-flux explicite `IAsyncPackable`
+## Explicit `IAsyncPackable` flow
 
-1. Encode a stable and authorized **identifier** (not only the name of a GameObject that can be repeated).
-2. `PrepareForPackAsync()` recovers and prepares data before emission; do not hold a lock Unity during a wave.
-3. Only packable fields cross the network; `[DontPack]` fields are missing.
-4. `PrepareAfterUnpackAsync()` retrieves the local resource, manages cancellation/unavailability and restores recipient-side references.
-5. Load failure tests, missing asset, platform difference/Addressable catalog, AOT/IL2CPP, reconnect.
+1. Store a stable, validated identifier (never rely on non-unique GameObject names).
+2. `ValueTask<IAsyncPackable> PrepareForPackAsync()` gathers/prepares serializable data before sending.
+3. Only packable fields cross the wire; `[DontPack]` fields are omitted.
+4. `ValueTask<IAsyncPackable> PrepareAfterUnpackAsync()` resolves/loads local assets, handles cancellation or missing resources, and restores local references.
+5. Test load failures, missing assets, platform/Addressables catalog differences, IL2CPP/AOT, and reconnects.
 
-## Debugging type hash / not registered
+## Debugging type hash / "Type is not registered"
 
-Tools → PurrNet → Analysis → **Type Hash Resolver**: enter id decimal signed/unsigned or `0x...`; check type, assembly, record. The resolver does not change code or register: it identifies. For an AOT error, look at the assembly and packager generated before adding an expensive runtime reflection.
+Open **Tools → PurrNet → Analysis → Type Hash Resolver**, enter the signed/unsigned decimal or `0x...` hash, and check the resolved type, assembly, and registration. Use **Tools → PurrNet → Analysis → DeltaPacker Analysis** to inspect delta-compressed payloads. Fix missing registrations via `[RegisterNetworkType]` or codegen assembly setup before falling back to reflection.
 
-## Safety constraints
+## Safety & reference constraints
 
-Size limits, nested structure, unreliable content, quotas, timeouts, memory; do not send arbitrary `Transform`/`GameObject` out of a registered NetworkIdentity. For predicted objects, state/input transmit `PredictedObjectID` IDs rather than GameObject references that can be recreated by rollback.
+Enforce max sizes, nesting limits, quotas, and timeouts on untrusted payloads. `Transform`/`GameObject` packing (`PackNetworkIdentity`) only resolves objects on or under a **spawned `NetworkIdentity`** — use `NetworkID`/`GlobalNetworkID`/`SyncLazyRef<T>` for cross-scene/unspawned references, and `PredictedObjectID`/`PredictedComponentID` in PurrDiction.
 
-## Test
+## Tests
 
-Cold join, late join, ownership transfer, payload > MTU, truncated file, interrupted download, release Addressables, code/branch change and platform. Measure allocations and bitrate with Bandwidth Profiler.
+Cold join, late join, ownership transfer, payload > MTU, truncated/corrupted input, interrupted download, Addressables release, IL2CPP build, and Bandwidth Profiler measurements.

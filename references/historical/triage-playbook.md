@@ -1,56 +1,52 @@
-# Historical Incident-guided Debugging — protocol v0.7
+# Historical Incident-Guided Debugging — Protocol
 
-**Activation**: any PurrNet bug request (RPC missing/double, `SyncVar` empty, ghost or duplicated object, ILPP error, WebGL jitter, change of owner, late join, stage problem, SteamWorks, etc.) MUST load this guide and `tools/troubleshooting-playbook.md`. Never load all 15k messages in context.
+**Activation**: Any PurrNet bug request (missing/duplicate RPC, empty `SyncVar`, ghost or duplicated object, ILPP/IL2CPP error, WebGL jitter, ownership bug, late join, scene loading, DDOL, Steamworks, prediction desync, etc.) MUST consult this guide and `tools/troubleshooting-playbook.md`. Never load all 15k Discord messages into context.
 
-## 0. The symptom is not evidence of cause
+## 0. A symptom is not proof of cause
 
-Distinguer au minimum :
+Distinguish at least five categories:
+- **Historically fixed bug**: Archive changelog cites a fix in a given version; this neither proves the bug exists in a modern version nor guarantees no regression.
+- **Modern regression**: The same symptom reappears on a newer version; requires a minimal reproducer, exact commit, and logs.
+- **Usage / configuration**: Missing NetworkRule (e.g. DDOL), host dual-context role, wrong owner, unspawned or invisible object, unloaded scene, transport mismatch, missing packer, or MPPM Start Flags misconfiguration.
+- **Expected behavior**: `isOwner` is `false` during `OnDespawned`, server/client callbacks both run on a host, predicted simulation replays ticks.
+- **Stale guidance**: Legacy `BlenMiner` URL, old callback name, renamed method, or superseded product limits (e.g. PurrVoice, Dissonance, free production PurrRelay).
 
-- **Bug corrected history**: the changelog archive reports a correction **in a given version**; this does not prove a bug in a modern version, nor does it prove a guaranteed fix.
-- **Modern regression**: The same symptom reappears despite a more recent version; it requires a new minimal scenario, a precise commit and logs.
-- **Usage/Configuration**: API not enabled, different host role, bad owner, unspawned or invisible object, scene not yet loaded, bad transport, missing packer.
-- **Planned behavior**: `isOwner` can be false to destruction, server/client callbacks can coexist in host, input prediction can replay a simulation.
-- **Expired tip**: old URL, old callback name, renowned component, backend/product that has evolved.
+Never say "just upgrade" merely because a symptom resembles an archive note. Security and authority checks remain mandatory even when the archive says `Fixed`.
 
-Do not declare "you need to update" only because a case looks like an archive note. Security/authority validations remain mandatory even if the archive says `Fixed`.
+## 1. Evidence collection order
 
-## 1. Order of evidence to be collected
+1. `ProjectSettings/ProjectVersion.txt`, `Packages/packages-lock.json`, resolved `package.json`, `manifest.json`, git commit hash, and `.asmdef`; check PurrNet and PurrDiction versions **independently**.
+2. Topology: **host / remote client / Linux Dedicated**; `NetworkManager` Start Server/Client flags (note: Unity MPPM roles do not drive PurrNet; Start Flags do), transport, and `NetworkRules`.
+3. Exact method, identity type, `asServer`, `isOwner`, owner `PlayerID`, `NetworkID`, scene, observers, `StatisticsManager` server FPS/ping, tick/timestamp, and full stack trace.
+4. Minimal reproduction on the same commit, comparing host vs dedicated and clean vs degraded network.
+5. Run `python scripts/historical_issues.py "<SYMPTOM>" --project <PROJECT> --json`. If needed, sync the pinned archive (`sync_stray_archive.py`) and pull bounded excerpts (`search_stray_archive.py`), never a bulk dump.
+6. Verify exact signatures and behavior in installed C# source and current PurrDocs. For PurrDiction `>= 1.4.0` docs, compare only against the installed PurrDiction package version.
+7. Report: (a) archive hypothesis, (b) observed evidence, (c) discriminating test, (d) minimal fix, (e) regression verification.
 
-1. `ProjectSettings/ProjectVersion.txt`, `Packages/packages-lock.json` and `package.json` package actually solved, `manifest.json`, `git hash`, `.asmdef`; PurrNet and PurrDiction are **two different versions**.
-2. Mode **host / remote client / Linux Dedicated**; `NetworkManager` auto-start flags, number of instances/clients, transport and Network Rules.
-3. Exact function, identity type, `asServer`, `isOwner`, owner `PlayerID`, `NetworkID`, scene, observation, tick/time stamping and error stack.
-4. Result of minimal reproduction at the same commit, then comparison host vs dedicated and before/after degraded network.
-5. `python scripts/historical_issues.py 'symptom' --project <PROJECT> --json`; for a particular Discord response, possibly sync the archive to the fixed revision and look for **a few extracts with context**, not a big dump.
-6. Search the local source code and doc PurrDocs for current ** signatures and mechanisms**. For `>=1.4.0` blocks of PurrDiction, use the versions of the *package PurrDiction* only.
-7. Formulate: (a) archive hypothesis, (b) observed evidence, (c) discriminant test, (d) limited fix, (e) tested regression.
+## 2. Diagnostic matrix
 
-## 2. Diagnostic matrix to apply
-
-| Symptom | Useful historical hypothesis | Test discriminant **actuel** | Do not do |
+| Symptom | Historical hypothesis | Current discriminating test | Do not do |
 |---|---|---|---|
-| RPC `runLocally:true` deux fois | Fix 1.2.0; autre correction host 1.8.0 | trace call *and* execution with `asServer`, owner, version and destination | recommend a new update 1.2.0 without proof |
-| Host creates duplicate players | old fix 1.2.1 | trace each `Instantiate`, self-start, clone, scene and `OnSpawned(bool)` | add a non-replicated client bool to hide duplication |
-| `SyncVar<T>` null | fix 1.2.3 | stack + type `T` + `OnInitializeModules` + spam script | replace module after spawn |
-| `SyncDictionary` illisible | improvements 1.3.2 / 1.19.0 | K/V serializer, change via sync API, snapshot late join | convertir silencieusement tout en RPC |
-| Liste vide au late join | fix 1.5.0 | server-side content, view, `ownerOnly`, scene loaded | force a non-buffered RPC without durable status |
-| Object appears in bad scene | fix PlayerSpawner 1.3.3 | spawner source scene, records and scenes actually loaded | create all prefabs in the DDOL scene |
-| Character jitters on WebGL | fix WebTransport 1.2.1 | compare UDP and WebSocket, authority, NetworkTransform buffer, controller, RTT | conclude that WebTransport is still defective |
-| Host `OnTick` deux fois | old fix 1.5.0 | trace tick, manager, contexts and subscriptions | confused with `OnSpawned(bool asServer)` two contexts |
-| `isOwner` fake in OnDespawn | expected | Memorize owner during the life of the object and trace the lifecycle order | automatically declare a bug framework |
-| `GetClientPlayload` does not compile | renommage 1.13.2 | inspection signature actuelle `GetClientPayload` | copy old Discord code without checking overrides |
-| RPC buffered does not arrive | fix 1.9.3 / 1.20.0 | check visibility+spawn+TargetRpc, delivery channel, `bufferLast`/target | assuming that a RPC replaces a persistent state |
-| `NetworkTransform` blocked on watch | fix 1.10.2 | check controller, writer, interpolation, update phase | add a second component that writes the transform |
-| Reconnect/pooling: old condition | changelog 1.20.0 | `OnPoolReset`, `OnSpawned`, modules, ownerOnly, snapshot | Presuming a bug v1.20 still active |
-| IL2CPP and build release fail | changelog 1.19.1 | `link.xml`, stripping, asmdef, codegen, target, vrai log | remove any security to have compiled |
-| MTU trop grand / pertes | changelog 1.20.0 | size and channel, fragment loss vs corruption, Bandwidth Profiler | choose a universal fixed MTU |
-| Spawn predicted then disappeared | PurrDiction archive 1.3.3 (divers correctifs) | actual prediction in `Simulate`, `INPUT` validated server, state, policy | traiter PurrDiction 1.3.3 comme PurrNet core 1.3.3 |
+| `ObserversRpc(runLocally: true)` twice | Fix v1.2.0; host `ServerRpc` fix v1.8.0 | Log invocation *and* execution with `asServer`, owner, version, target | Recommend a v1.2.0 upgrade without proof |
+| Host spawns duplicate players | Old fix v1.2.1 | Trace every `Instantiate`, auto-start flags, clone setup, scene, `OnSpawned(bool)` | Add a local unreplicated bool to mask duplicates |
+| `SyncVar<T>` null or stops syncing | Fix v1.2.3 / v1.9.3 / v1.14.0; `SetDirty` v1.13.2 | Stack trace, `T` packer, `Awake`/`OnInitializeModules`, spawn script, `SetDirty()` | Replace a module field after spawn |
+| `SyncDictionary` / delta corruption | Improvements v1.3.2 / v1.19.0 | Check K/V packers, late-join snapshot, run `Tools -> PurrNet -> Features -> Debug -> Enable Delta Validator` (`PURR_DELTA_CHECK`) | Silently replace sync collections with RPCs |
+| Empty `SyncList` on late join | Fix v1.5.0 | Inspect server contents, observer list, `ownerOnly`, `onPlayerLoadedScene` | Send an unbuffered RPC instead of durable state |
+| Wrong scene / DDOL not syncing | PlayerSpawner v1.3.3; DDOL v1.8.2/v1.12.1/v1.17.0 | Check spawner scene, `SceneModule`, and `AlwaysIncludeDontDestroyOnLoadScene` rule | Put all prefabs in DDOL indiscriminately |
+| Jitter on WebGL / movement | WebTransport v1.2.1; NT v1.10.2 / v1.20.0 | Check `StatisticsManager` **server FPS** first, then UDP vs WebSocket, single writer, buffer, RTT | Assume WebTransport is broken or blame client only |
+| Host `OnTick` runs twice | Old fix v1.5.0 | Log tick, manager instance, `asServer`, and event subscriptions | Confuse with expected `OnSpawned(bool asServer)` dual call |
+| `isOwner` is false in `OnDespawned` | Expected behavior (v1.3.3 note) | Cache owner during lifetime and trace lifecycle teardown order | File it as a framework bug |
+| `GetClientPlayload` / `UniTask` compile error | Renamed `GetClientPayload` v1.13.2; UniTask removed v1.12.1 | Inspect installed `AuthenticationBehaviour<T>` override & `manifest.json` UniTask dep | Copy old Discord overrides without checking source |
+| Buffered RPC missing on late join | Fix v1.9.3 / v1.20.0 | Verify spawn + observer visibility, channel, per-target `bufferLast` | Treat buffered RPCs as a substitute for durable state |
+| Reconnect / pooling stale state | Changelog v1.20.0 | Trace `OnPoolReset`, `OnSpawned`, `ownerOnly`, and snapshot across 2 lifetimes | Assume a pre-1.20 bug still explains current state |
+| ILPP / IL2CPP / stripping fails | v1.8.1–v1.19.1 (IBufferWriter, NuGet, tuples, stripping) | Capture full compiler/ILPP log, asmdefs, `link.xml`, backend, target | Disable all stripping/validation blindly |
+| Oversized packet / MTU drops | Changelog v1.18.0 / v1.20.0 | Inspect Bandwidth Profiler drop reasons, payload size, channel, `SyncBigData` | Hardcode a universal fixed MTU |
+| Predicted spawn disappears / memory leak | PurrDiction v1.1.0–v1.3.3 (`hierarchy.Create`, Disposable leak) | Verify `hierarchy.Create` in `Simulate`, server `INPUT`, Disposable leak checker, PurrDiction version | Compare PurrDiction version against PurrNet core |
 
-## 3. Example of host / late join tracks
+## 3. Host and late-join trace baseline
 
-For a *classical* network behavior: log "event, instance, tick, asServer, isOwner, localPlayer, owner, ID, scene, observeCount". Run even build as a host, as a separate client and on dedicated. If there is no tick accessible from the script, use a Unity time stamp, **without inventing** a tick API. Identifiers may have different callbacks on server/client.
+Log `event, instance, tick, asServer, isOwner, localPlayer, owner, NetworkID, scene, observerCount` across host, remote client, and dedicated builds. Distinguish `onPlayerJoined` (post-authentication), `onPlayerJoinedScene` (scene membership), and `onPlayerLoadedScene` (scene loaded and ready). Subscriptions do not replay past events: check `networkManager.players` when subscribing late.
 
-For `onPlayerJoined`, see the current `connection-and-player-events.md` doc: **after authentication**, not "ready scene". Waiting `onPlayerLoadedScene` on the server. `onPlayerJoinedScene` remains useful for membership and is not proof that the loaded GameObjects are ready. Events are not replayed at subscription: see `networkManager.players` if subscription arrives late.
+## 4. Interpreting `historical_issues.py` output
 
-## 4. Responses and priority
-
-A `incident-catalog.json` output has `historical_source`, `claimed_fixed_in`, `official_docs`, `verify`. The status compared to the version (`older_than_claimed_fix`, `at_or_after_claimed_fix`, `unknown_version`) is **a sort signal**, not an automatic update decision. Check a current changelog of the project commit and official pages as a priority. Never turn the historical description of a corrected bug into an instruction to change the production logic.
+`older_than_claimed_fix`, `at_or_after_claimed_fix`, and `unknown_version` are **triage signals**, never automatic upgrade orders. Always check the official changelog for the installed commit and verify against installed C# source.

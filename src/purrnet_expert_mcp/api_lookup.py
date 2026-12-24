@@ -14,7 +14,9 @@ TYPE_NODES = frozenset({
     "record_declaration", "enum_declaration", "delegate_declaration",
 })
 MEMBER_NODES = frozenset({
-    "method_declaration", "property_declaration", "event_declaration", "event_field_declaration",
+    "method_declaration", "constructor_declaration", "property_declaration",
+    "field_declaration", "event_declaration", "event_field_declaration",
+    "enum_member_declaration",
 })
 MAX_RESULTS = 12
 
@@ -56,7 +58,7 @@ def declarations(tree, parts):
             conditional = True
         if kind in TYPE_NODES or kind in MEMBER_NODES:
             names = [name_and_arity(node)]
-            if kind == "event_field_declaration":
+            if kind in ("event_field_declaration", "field_declaration"):
                 names = [
                     name_and_arity(child)
                     for variable in node.named_children if variable.type == "variable_declaration"
@@ -74,8 +76,22 @@ def declarations(tree, parts):
                 parents = (*parents, names[0])
             else:
                 continue
-        if kind in TYPE_NODES or kind in {"compilation_unit", "declaration_list", "namespace_declaration"} or kind.startswith("preproc_"):
+        if kind in TYPE_NODES or kind in {
+            "compilation_unit", "declaration_list", "namespace_declaration", "enum_member_declaration_list",
+        } or kind.startswith("preproc_"):
             stack.extend((child, ns, parents, conditional) for child in reversed(node.named_children))
+
+
+def compact_accessors(accessor_list) -> str:
+    parts = []
+    for child in accessor_list.named_children:
+        if child.type != "accessor_declaration":
+            continue
+        mods = [node_text(c) for c in child.named_children if c.type == "modifier"]
+        kind = node_text(child.child_by_field_name("name"))
+        if kind:
+            parts.append(" ".join((*mods, kind)) + ";")
+    return "{ " + " ".join(parts) + " }" if parts else "{}"
 
 
 def declaration_evidence(blob, candidate, path, package):
@@ -83,13 +99,19 @@ def declaration_evidence(blob, candidate, path, package):
     kind = node.type.removesuffix("_declaration")
     children = node.named_children
     start = next((child for child in children if child.type not in {"attribute_list", "comment"}), node)
+    accessor_list = next((child for child in children if child.type == "accessor_list"), None)
     body = next(
-        (child for child in children if child.type in {"block", "arrow_expression_clause", "declaration_list", "enum_member_declaration_list"}),
+        (child for child in children if child.type in {
+            "block", "arrow_expression_clause", "declaration_list", "enum_member_declaration_list", "accessor_list",
+        }),
         None,
     )
     end_byte = body.start_byte if body else node.end_byte
     end_row = body.start_point.row if body else node.end_point.row
     signature = blob[start.start_byte:end_byte].decode("utf-8", errors="replace").strip()
+    if accessor_list is not None:
+        signature = f"{signature} {compact_accessors(accessor_list)}".strip()
+        end_row = accessor_list.end_point.row
     attributes = [
         node_text(attribute.child_by_field_name("name")).split(".")[-1].removeprefix("global::")
         for child in children if child.type == "attribute_list"
@@ -99,12 +121,6 @@ def declaration_evidence(blob, candidate, path, package):
     type_names = [item[0] for item in parents]
     if node.type in TYPE_NODES:
         type_names.append(name)
-    revision = package["lock_revision"]
-    suffix = package["active_source"]["path"].rpartition("@")[2].lower()
-    if package["active_source"]["origin"] != "cache" or not revision or not (
-        re.fullmatch(r"[0-9a-f]{7,40}", suffix) and revision.startswith(suffix)
-    ):
-        revision = None
     return {
         "namespace": ns or None, "type": ".".join(type_names) or None, "name": name, "kind": kind,
         "generic_arity": arity, "signature": signature if verified else None,
@@ -112,7 +128,8 @@ def declaration_evidence(blob, candidate, path, package):
         "conditional": conditional, "obsolete_attribute": any(a in ("Obsolete", "ObsoleteAttribute") for a in attributes),
         "path": path, "line_start": start.start_point.row + 1, "line_end": end_row + 1,
         "package": package["package"], "package_version": package["version"],
-        "version_source": package["version_source"], "package_revision": revision, "source": "installed_csharp",
+        "version_source": package["version_source"], "package_revision": package["active_source_revision"],
+        "source": "installed_csharp",
     }
 
 
@@ -177,5 +194,8 @@ def lookup_installed(symbol: str, context: dict) -> dict:
         "symbol": symbol, "status": status, "results": results, "truncated": truncated,
         "files_scanned": min(files, 8000), "files_skipped": skipped,
         "source_roots": [path for _, path in roots][:50],
-        "scope": "Local declarations only. Unity compilation, inherited/generated APIs and overload binding require project validation.",
+        "scope": (
+            "Local C# declarations only (types, methods, constructors, properties, fields, events, enum members). "
+            "Unity compilation, inherited/conditional/generated APIs and overload binding require project validation."
+        ),
     }

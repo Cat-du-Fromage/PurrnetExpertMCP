@@ -1,12 +1,14 @@
-# Transport, accommodation and network diagnosis
+# Transports, hosting, and network diagnostics
 
-**Official sources**: `systems-and-modules/transports/README.md`, `udp-transport.md`, `web-transport.md`, `steam-transport.md`, `purr-transport.md`, `composite-transport.md`, `local-transport.md`, `eos-transport.md`, `simulating-latency.md`; `guides/test-with-friends/`.
+**Official sources**: `systems-and-modules/transports/{README.md,udp-transport.md,web-transport.md,steam-transport.md,purr-transport.md,composite-transport.md,local-transport.md,eos-transport.md,simulating-latency.md}`.
 
-- Distinguish selected transport (UDP, WS/WSS, Steam, relay, composite, local), platform and browser constraints. **WebGL cannot open UDP socket**; choose a compatible web transport and a valid TLS configuration.
-- Do not assume that the transports have the same properties `address`/`serverPort`, the same cross NAT or the same security. PurrTransport relay and relay third parties have their limitations and costs; check the current doc.
-- Inspect server listening address (often `0.0.0.0`), internal port, protocol, endpoint/port **external** returned by host; Firewall/NAT/IPv6 attention.
-- A dedicated server is distinct from a host player: avoid initializations only on client, camera/audio/IU calls, and observe RPC whose body must also be executed on the server.
-- Before recommending an infrastructure, clarify (if unknown) platform, topology, number of players, authority model and matchmaking; for Edgegap delegate to `edgegap-purrnet` if installed.
+- Built-in & official transports: **`UDPTransport`**, **`WebTransport`** (WebSockets), **`PurrTransport`** (PurrRelay / self-hosted relay / optional P2P WebRTC / Local Discovery / Consensus preview), **`SteamTransport`** (`Steamworks.NET` OR `Facepunch.Steamworks` via `PurrNet-Facepunch`), **`UTPTransport`** (Unity Transport addon), **`NakamaTransport`** (Nakama addon), **`CompositeTransport`**, **`LocalTransport`**, and **`EOSTransport`** (`PurrNetEOSTransport` addon).
+- **WebGL cannot open raw UDP sockets**: use `WebTransport` (WS/WSS with valid TLS) or `PurrTransport` (WebRTC/WebSocket relay) for browser builds.
+- **`PurrTransport` / PurrRelay**: PurrRelay is **free in development and production** under fair use for linked projects (link a free project in the **Player Builds** profile via `PurrServices`; unlinked profiles hit the shared test relay) and MIT self-hostable (`PurrNet/PurrRelay`). Measure relay latency via **`PurrTransportUtils.PingRelayAsync`** / **`MeasureRelayServersAsync`** + `SetServer` (note: there is no `PurrTransport.Ping()` method). Supports optional WebRTC/NAT P2P, **Local Discovery** (`v1.27.0+`), **in-process host loopback** (`PurrTransport.HostLoopback` in `v1.28.0-beta`), and **Consensus** mode preview (expanded 8 → **64 players** in `v1.28.0-beta`).
+- **`LocalTransport` caveat**: you MUST start **both server and client** (`StartHost` / both start flags) even with `LocalTransport`, or nothing networked (including `PredictionManager`) will spawn.
+- **Edgegap auto-setup unhooked in `v1.27.0`**: commit `b2534649` unhooked Edgegap `AutomaticCloudSetups` / `SetupCloud()` from `UDPTransport` and `WebTransport` (and removed `PurrNet.Edgegap.Runtime` from core `.asmdef`s), while leaving `AutomaticCloudSetups.cs` and `Addons/Edgegap` files on disk. Read `ARBITRIUM_PORTS_MAPPING` or configure ports explicitly on Edgegap (route Edgegap specifics to `edgegap-purrnet` if installed).
+- **Latency simulation (`simulating-latency.md`)**: `NetworkSimulation` adds **per-direction** latency/jitter/loss (so 50 ms each way = 100 ms RTT) and is **compiled out of release builds unless `SIMULATE_NETWORK` is defined**. Check `StatisticsManager.hasPingEstimate` (`>= 1.23.0`) before reading ping estimates.
+- **Host migration**: works out of the box with `PurrTransport`, `UDPTransport`, and `SteamTransport` P2P (`CompositeTransport` is unsupported).
 
-## Diagnostic minimal
-Server started? port listen? authenticator accepted? `PlayerID` created? scene loaded? observe? state? Test loopback, LAN, different networks, simulated losses and headless; separate these phases in logs.
+## Minimal diagnostic order
+Server started? Port listening? Authenticator accepted? `PlayerID` assigned? Scene loaded? Object observed? State replicated? Test loopback, LAN, WAN, simulated loss/latency (`SIMULATE_NETWORK`), and headless builds separately.

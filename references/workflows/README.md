@@ -1,15 +1,15 @@
-# Workflows, in minimum order
+# Workflows, in Minimal Order
 
-An agent must not read the entire package at each request. Choose **a course**, then open only the references that his/her need triggers. Official pages remain priority for signatures and branches.
+An agent must not read the entire skill on every request. Choose **one route**, then open only the references that the task triggers. Official pages and installed C# source remain authoritative for signatures and versions.
 
-| Player/developer's intention | Route | Criterion that proves a useful purpose |
+| Developer intent | Route | Completion criterion |
 |---|---|---|
-| "Add Network Feature" | [feature.md](feature.md) | Two peers observe the same result, with permissions and late join |
-| « My RPC doesn't work / jitter / bug » | [bug.md](bug.md) | Localized cause, reproduction before/after and counter-test |
-| « Works as a host, not as a dedicated server » | [dedicated.md](dedicated.md) | The server without local client has the world and two clients play |
-| "I want rollback / prediction" | [prediction.md](prediction.md) | Reconciled simulation, unplayed effects and degraded network testing |
-| « Deploy on Edgegap / matchmaking » | [edgegap-handoff.md](edgegap-handoff.md) | Delegation to `edgegap-purrnet`, check interfaces between skills |
+| "Add a networked feature" | [feature.md](feature.md) | Two peers observe the same authoritative result, with permissions and late join |
+| "My RPC fails / jitter / bug" | [bug.md](bug.md) | Root cause isolated, reproduction before/after, and regression check |
+| "Works on host, fails on dedicated server" | [dedicated.md](dedicated.md) | Headless server without local client owns the world and two clients play |
+| "I want rollback / client-side prediction" | [prediction.md](prediction.md) | Reconciled simulation, non-duplicated view effects, and degraded network testing |
+| "Deploy on Edgegap / matchmaking" | [edgegap-handoff.md](edgegap-handoff.md) | Handoff to `edgegap-purrnet` with verified boundary interfaces |
 
-For each route: inspect first, preserve the existing one, check APIs on the local package, document the steps Unity, **do not declare a validated step without an artifact of proof**. See [acceptance.md](../validation/acceptance.md).
+For every route: inspect first, preserve working project setup, verify APIs in the installed package, document Unity Inspector steps, and **never mark a step validated without proof**. See [acceptance.md](../validation/acceptance.md).
 
-Evidence: D0 hypothesis, D1 doc, D2 signatures, D3 build, D4 two clients, D5 dedicated, D6 stress/security. A regex control is a signal, never a D3+ result.
+Evidence gates: D0 hypothesis, D1 doc, D2 signatures, D3 compile/build, D4 two clients, D5 dedicated, D6 stress/security. Static regex checks are signals, never D3+ proof.

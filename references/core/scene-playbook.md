@@ -1,33 +1,33 @@
-# Unity scenes, prefabs and network assets — playbook
+# Unity scenes, prefabs, and network assets — playbook
 
-**Docs** : [Network Assets](https://purrnet.dev/docs/systems-and-modules/network-manager/network-assets), [Scene Scoped](https://purrnet.dev/docs/systems-and-modules/network-manager/scene-scoped-prefabs-and-assets), [Scene Module](https://purrnet.dev/docs/systems-and-modules/scene-module), [Addressables](https://purrnet.dev/docs/systems-and-modules/addressables), [Connection/Player Events](https://purrnet.dev/docs/systems-and-modules/network-manager/connection-and-player-events).
+**Docs**: [Network Assets](https://purrnet.dev/docs/systems-and-modules/network-manager/network-assets), [Scene Scoped](https://purrnet.dev/docs/systems-and-modules/network-manager/scene-scoped-prefabs-and-assets), [Scene Module](https://purrnet.dev/docs/systems-and-modules/scene-module), [Addressables](https://purrnet.dev/docs/systems-and-modules/addressables), [Connection/Player Events](https://purrnet.dev/docs/systems-and-modules/network-manager/connection-and-player-events).
 
-## 1. Table de diagnostic
+## 1. Diagnostic table
 
-| Symptom | To be inspected |
-|---|---|
-| Client connected but does not see prefab | NetworkIdentity, registry, Network Rules, visibility, scene loaded |
-| The new player has no world | onPlayerLoadedScene, observation, durable condition, snapshots, scene actually present |
-| Instantiation works in Editor but not build | asset included, Addressables catalog, build settings scene, registry resolution |
-| The same prefab exists twice | host/server `asServer`, spawn path, auto-start flags, startup idempotent |
-| Perf memory degrades at each scene | registre global trop large, `NetworkScenePrefabs/NetworkSceneAssets`, pooling |
+| Symptom | Inspect |
+| --- | --- |
+| Client connected but does not see prefab | `NetworkIdentity`, prefab registry, `NetworkRules`, visibility (`OnEarlySpawn` blacklists), `onPlayerLoadedScene` |
+| New player sees an empty world | `onPlayerLoadedScene`, observers, durable Sync Types/snapshots, loaded scene state |
+| Instantiation works in Editor but fails in build | Prefab included in registry, Addressables catalog, Build Settings scenes, registry resolution |
+| Same prefab spawns twice | Host `asServer` branch, spawn path, `StartFlags` auto-start, idempotent init |
+| Memory degrades across scenes | Oversized global registry, missing `NetworkScenePrefabs`/`NetworkSceneAssets`, Addressables release (`AddressableRules.releaseWhenLastDespawned`), pooling |
 
-## 2. Checklist Inspector
+## 2. Inspector checklist
 
-1. In the boot scene: `NetworkManager`, transport, spawn/authority rules, `NetworkPrefabs`/`NetworkAssets` records depending on the game.
-2. In a non-global gameplay scene: create its ScriptableRegistry objects with `Folder / Scene` defined on this scene; place `NetworkScenePrefabs` and `NetworkSceneAssets` in a GameObject of this scene.
-3. Avoid duplicates with global registry: global wins. Objects must be created in **the scene that owns the registry**; otherwise fallback on other scene and risks for clients who have not loaded it.
-4. Load the network scene **before** assume that all players receive the object, check the `onPlayerLoadedScene`/`onPlayerUnloadedScene` events and visibility.
-5. Addressables: save Addressables prefabs and take into account asynchronous character for spawn, RPC and scene; test slow loading, cancellation, cleanup/release on clients and server.
+1. Boot scene: `NetworkManager`, transport, `NetworkRules`, `NetworkPrefabs` / `AddressableNetworkPrefabs` / `NetworkAssets`.
+2. Non-global gameplay scene: create scene-scoped `SceneRegistry` ScriptableObjects bound to that scene; attach `NetworkScenePrefabs` and `NetworkSceneAssets` in the scene.
+3. Avoid duplicates with the global registry (global wins). Instantiate objects in **the scene that owns the registry**; falling back to another loaded scene risks missing assets on peers.
+4. Load/unload networked scenes via `NetworkManager.sceneModule` (`PurrSceneSettings`, `UnloadSceneOptions`) and wait for `onPlayerLoadedScene` / `onPlayerUnloadedScene` and observer callbacks.
+5. Addressables: register in `AddressableNetworkPrefabs` (preload via `LoadAllAsync()` if desired), configure `NetworkRules.AddressableRules` (`syncLoadState`, `waitForLoadBeforeObserver`, `releaseWhenLastDespawned`, `releaseDelay`), use `TryGetSceneIdByAddressableGuid` for addressable scenes, and test slow loads/cancellation/release.
 
 ## 3. Timing and callbacks
 
-- Transport `Connected` is prior to auth and allocation of a `PlayerID`.
-- `onPlayerJoined` is called **after** authentication, but not necessarily after all scenes.
-- Callbacks with `asServer` run for server and host client: keep server control in the `asServer` branch.
-- `OnObserverAdded` / `OnObserverRemoved` are server-side and allow to produce a targeted state. Never use their only occurrence for the global durable state.
-- Objects may exist on the server without being visible by a client, due to rules or scene.
+- Transport `Connected` happens before authentication and `PlayerID` assignment; `networkManager` is `null` in `NetworkBehaviour.Awake()`.
+- `onPlayerJoined` runs **after** authentication (and fires for bots too — filter `player.isBot`), before all scenes finish loading.
+- `OnEarlySpawn()` runs before observer evaluation (ideal for initial visibility/whitelist/blacklist setup); `autoSpawnOnInstantiate = false` + `NetworkManager.main.Spawn(...)` handles custom pre-spawn init.
+- Callbacks with `bool asServer` run twice on a listen host — guard server-only work with `if (!asServer) return;` or use parameterless `OnSpawned()`.
+- `OnObserverAdded` / `OnObserverRemoved` run server-side for targeted per-observer payloads, not as a replacement for global durable state.
 
-## 4. Tests obligatoires
+## 4. Mandatory tests
 
-Host + clone / two client / late client build, joins with cookie, additive loading in a different order, a load of a scene under observation, connection that fails during loading, prefab of the register scene-only, destruction + respawn pool, serialization of a dynamic asset (e.g. AudioClip).
+Host + clone / 2 remote client builds, late join, cookie reconnect, additive scenes (`PurrSceneSettings`/`UnloadSceneOptions`), scene unload under observation, mid-load disconnect, scene-only prefab, pool reuse (`HierarchyPool.Warmup` / `UnityProxy.InstantiateDirectlyFromPool`), and dynamic asset serialization (`AudioClip` / `NetworkAddressable`).

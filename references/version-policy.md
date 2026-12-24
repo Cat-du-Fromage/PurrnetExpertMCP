@@ -1,68 +1,48 @@
 # Version Policy and Conflict Resolution
 
-Online doc and `dev` code can document an API missing from the
-`release` or Unity installed.
+Online docs and `dev` code can describe APIs missing from `release` or the project's installed Unity package. Always follow official release/pinning guidance in `readme/releases-and-stability.md`: PurrNet uses SemVer (`release` for production, `dev` for pre-releases, or pinned tags such as `#v1.27.0`), supports Unity 2022.3+ (including Unity 6), and maintains 1.x public API compatibility with breaking changes reserved for `2.0.0`.
 
 ## Version detection in the project
 
-Run: `python scripts/inspect_project.py /chemin/vers/UnityProject`
+Prefer MCP `get_purrnet_project_context` (fallback: `python scripts/inspect_project.py /path/to/UnityProject`). Compare in order:
 
-In order, compare:
+- `Packages/manifest.json` -> `dependencies["dev.purrnet.*"]`: requested spec (Git URL, tag/branch, registry, or local path).
+- `Packages/packages-lock.json` -> `dependencies["dev.purrnet.*"]`: resolved version and Git commit hash.
+- `Library/PackageManager/projectResolution.json` (Unity 6) and `Packages/dev.purrnet.*/package.json`, `Library/PackageCache/dev.purrnet.*@*/package.json`, or `Assets/PurrNet/package.json`.
+- `ProjectSettings/ProjectVersion.txt` for the exact Unity version.
 
-- `Packages/manifest.json` > `dependencies["dev.purrnet.purrnet"]` :
-  direct reference (git URL, registry, local package, etc.).
-- `Packages/packages-lock.json` > `dependencies["dev.purrnet.purrnet"]` :
-  version and, if available, hash/revision locked.
-- `Packages/dev.purrnet.purrnet/package.json` or
-  `Library/PackageCache/dev.purrnet.purrnet@*/package.json` ;
-  on board project Unity, `Assets/PurrNet/package.json`.
-- `ProjectSettings/ProjectVersion.txt` for the exact version of Unity.
+When a manifest uses moving refs like `#release` or `#dev`, resolve the locked commit hash in `packages-lock.json` before assuming a revision.
 
-If only `#release` or `#dev` is available in the manifest, the reference
-is **mobile**. Search for the committed solved in the lockfile; otherwise avoid
-to announce a precise revision.
+## Concrete outdated-source examples
 
-## Concrete case of outdated source
+Observed on **2026-12-24**:
+- `PurrNet/PurrNet`: `release` = **`v1.27.0`**, `dev` = **`v1.28.0-beta.10`**.
+- `PurrNet/PurrDiction`: `release` = **`v1.6.0`**, `dev` = **`v1.7.0-beta.3`**.
+- `PurrNet/HostMigration`: **`v1.0.1`** (`v1.1.0-preview.1` preview; requires **PurrNet `>= 1.27.0`**).
+- `PurrNet/PurrServices`: **`v1.5.0`** stable (`v1.6.0-beta.9` dev: `MatchmakingTicketWatch`/`WatchTicket`, `CheckNameAsync`/`RenamePlayerAsync`, `PurrTelemetry`, `UnityIapStoreBuyer`); `PurrNet/PurrLobby`: **`v1.2.0`** stable (`v2.0.0-beta.3` dev: removes `PurrUI` dependency with bundled `UIKit`); `PurrVoice` (`dev.purrnet.voice`): **`1.0.0-beta.97`** (MIT/free).
 
-Verified on 2026-11-12: `PurrNet/PurrNet` branch `release`, file
-`Assets/PurrNet/package.json`, announces `1.25.0`. The index Discord pinned by
-user announces a history up to `v1.20.0` and some FAQs
-employ the former owner `BlenMiner/PurrNet`.
+By contrast, the pinned Stray Help archive covers up to `v1.20.0`, sometimes cites the old `BlenMiner/PurrNet` URL, and contains outdated claims (e.g., "no Dissonance integration", "PurrTransport dev-only", or "PurrVoice paid Early Access"). Treat any archived advice as a dated hypothesis and verify against current docs and installed code.
 
-Another contradiction: the Stray FAQ can say "no Dissonance integration",
-but the organization maintains `PurrNet/PurrNet-Dissonance`, and `PurrDocs` contains
-a `integrations/dissonance.md` page. A Discord answer has a date context.
-Treat an archived diagnosis as a hypothesis and check it against current evidence.
+## Evidence labels shown to the user
 
-## What to make visible to the user
-
-- API confirmed in project: **Checked (local package)**.
-- Confirmed only in an official commit: **Checked (commit/branche)**.
+- Confirmed in project C# source: **Verified (local package)**.
+- Confirmed only at an official commit/branch: **Verified (commit/branch)**.
 - Mentioned only in docs: **Documented, not compiled here**.
-- From a FAQ or message: **History / to be confirmed**.
-- Without source: **Hypothesis**, do not invent API.
+- From an archived FAQ/Discord message: **Historical / to verify**.
+- No source found: **Hypothesis** — never invent APIs.
 
-Keep source: file/repo, URL, commit or version where possible,
-consultation date, and branch restriction. In case of conflict,
-prime the **exact** code used by Unity.
+Cite file/repo, URL, version or commit, check date, and branch restriction. On conflict, the **exact C# code installed in Unity** wins.
 
-## Update v0.3 — independent addons and changes PurrDiction
+## Per-package resolution & versioned API gates
 
-The resolution **must be done by package**: `dev.purrnet.purrnet` (core), `dev.purrnet.purrdiction` (prediction), and any other `dev.purrnet.*` detected. `scripts/inspect_project.py` now returns `packages[]` with `manifest_spec`, `lock_hash` and `local_packages` for each. A project with recent core can install an older addon; the docs of the `PurrDocs/main` branch must not replace the installed C# source.
+Resolve every package independently (`dev.purrnet.purrnet`, `dev.purrnet.purrdiction`, `dev.purrnet.host-migration`, `dev.purrnet.voice`, `dev.purrnet.services`, `dev.purrnet.purrlobby`, `dev.purrnet.ui`, `dev.purrnet.eostransport`, `dev.purrnet.facepunch`, etc.). A project can combine a newer core with an older addon.
 
-Versioned cases identified in official documents:
-- **PurrDiction < 1.4.0**: old architecture for integration of `NetworkIdentity` into predicted prefabs and input diagnostics; follow the exact doc/version.
-- **PurrDiction >= 1.4.0**: automatic mirroring of `NetworkIdentity` in predicted prefabs, `PredictedIdentitySpawner` obsolete; some pages of lag compensation marked >= 1.4.0; `PredictedIfOwnedWithSoftFallback` appears in the recent doc. Do not infer the presence of any API without `find_api.py` and package installed.
-- Official docs are a mobile repository (capturer SHA Git); the old Stray Help messages are **not normative** and may contradict the current doc.
+Key versioned milestones:
+- **PurrNet core**: `>= 1.20.0`: `INetworkTransformPositionTransform` floating-origin position transforms; `>= 1.23.0`: `StatisticsManager.hasPingEstimate` (and `>= 1.23.0-beta.19` for PurrVoice scene-scoped receiver filter lookup); `>= 1.24.0`: `PurrTransportUtils.MeasureRelayServersAsync`; `>= 1.26.0`: Client-Only Builds (`[StripInClientOnlyBuild]`), Host Migration core hooks, Facepunch support, Addressables auto-release; **`>= 1.27.0`**: Edgegap auto-setup stripped from `UDPTransport`/`WebTransport`, `NetworkManager.ReceiveNow()`, `PurrTransport` Local Discovery, HostMigration `v1.0.1` min core; **`v1.28.0-beta.1..10` (`dev`)**: Consensus scaling 8 -> 64 players, `PurrTransport` `HostLoopback` (in-process host loopback), `PlayerSpawner` waiting for host promotion.
+- **PurrDiction**: `< 1.4.0` vs `>= 1.4.0`: automatic `NetworkIdentity` mirroring in predicted prefabs, `PredictedIdentitySpawner` obsolete, lag-compensation gates, `PredictedIfOwnedWithSoftFallback`; **`>= 1.5.0`**: `PredictedViewAttachment`; **`>= 1.6.0`**: `ModifyExtrapolatedInput` also called on server, adaptive relay clock, host-migration support (`onPromotedToServer`).
 
-## Update v0.4.0 — explicit gate check
+Run `check_purrnet_compatibility` (or `scripts/check_doc_versions.py <relative-page> --project <UnityProject> --strict`) to evaluate `{% version range="..." %}` blocks and frontmatter `version` against the installed package, and confirm symbols with `get_purrnet_api` / `find_api.py`. During doc refreshes, `scripts/sync_sources.py` preserves `docs-index.previous.json` so `scripts/docs_drift.py` can flag changed pages.
 
-Run `scripts/check_doc_versions.py <page relative> --project <UnityProject> --strict` to obtain, by section `{% version range="..." %}` and frontmatter `version`, the applicable / excluded / unknown status according to **version PurrDiction or installed core**. This script does not automatically filter the doc and does not replace control of methods and attributes in the actually compiled C# code.
+## Historical bug comparison
 
-During a refresh Git docs, `scripts/sync_sources.py` preserves `references/cache/docs-index.previous.json`. `scripts/docs_drift.py` lists the changes and guides to check via roads. An unmapped page is never considered to be automatically covered; it requires classification. The old guides remain to be reviewed until human review/change agent.
-
-## v0.7 — version of the historical bugs, API compatibility version
-
-`python scripts/historical_issues.py "double RPC" --project <UnityProject>` compares the resolved version with the **reported historical fix**. The `older_than_claimed_fix` and `at_or_after_claimed_fix` statuses give version context. Check the actual cause independently. `PREDICTION_*` uses the PurrDiction version and other incidents use the PurrNet core version. Conflicts between `packages-lock.json` and the installed package return `CONFLICTING` and disable comparison.
-
-Never use the `1.20.0` historical milestone as the "current version" automatically. Always read the solved Unity package; the core `release` observed on November 13, 2026 announced `1.25.0`, but this is only a dated observation.
+`python scripts/historical_issues.py "<SYMPTOM>" --project <UnityProject>` compares the resolved version against the reported historical fix (`older_than_claimed_fix` / `at_or_after_claimed_fix`, using PurrDiction version for `PREDICTION_*` and core version otherwise; `CONFLICTING` disables comparison when lockfile and installed package disagree). Never freeze `1.20.0`, `1.25.0`, or `1.27.0` as permanent "latest" — always read the project's resolved package version.

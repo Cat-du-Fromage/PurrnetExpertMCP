@@ -9,7 +9,25 @@ from pathlib import Path
 import sys
 
 PREFIX = "dev.purrnet."
-KNOWN_ASSETS = {"PurrNet": "dev.purrnet.purrnet", "PurrDiction": "dev.purrnet.purrdiction"}
+KNOWN_ASSETS = {
+    "PurrNet": "dev.purrnet.purrnet",
+    "PurrDiction": "dev.purrnet.purrdiction",
+    "PurrLobby": "dev.purrnet.purrlobby",
+    "PurrVoice": "dev.purrnet.voice",
+    "PurrUI": "dev.purrnet.ui",
+    "PurrServices": "dev.purrnet.services",
+    "PurrLay": "dev.purrnet.purrlay",
+    "HostMigration": "dev.purrnet.host-migration",
+    "PurrNetEOSTransport": "dev.purrnet.eostransport",
+    "PurrNet-Facepunch": "dev.purrnet.facepunch",
+    "PurrNet-Dissonance": "dev.purrnet.dissonance",
+    "PurrNet-Conversion-Tool": "dev.purrnet.conversion",
+    "PurrSave": "dev.purrnet.saving",
+    "PurrPipes": "dev.purrnet.purrpipes",
+    "PurrMonitor": "dev.purrnet.monitor",
+    "PurrDiagnostics": "dev.purrnet.diagnostics",
+    "PlatformOrchestrator": "dev.purrnet.platformorchestrator",
+}
 
 
 def read_json(path, warnings):
@@ -54,19 +72,29 @@ def main():
         locations.extend(cache.glob("*/package.json"))
     for folder in KNOWN_ASSETS:
         locations.append(project / 'Assets' / folder / 'package.json')
-    # Additional packages nested in Assets, but limit scan to first three levels.
-    if (project / 'Assets').is_dir():
-        locations.extend((project / 'Assets').glob('*/package.json'))
+    # Additional packages nested in Assets, limited to first three levels.
+    assets_dir = project / 'Assets'
+    if assets_dir.is_dir():
+        for pattern in ('*/package.json', '*/*/package.json', '*/*/*/package.json'):
+            locations.extend(assets_dir.glob(pattern))
+
+    resolution = read_json(project / 'Library' / 'PackageManager' / 'projectResolution.json', warnings) or {}
+    resolution_outputs = resolution.get('outputs', {})
+    if not isinstance(resolution_outputs, dict):
+        resolution_outputs = {}
 
     found = {}
     for path in sorted(set(locations)):
-        if not path.is_file():
+        if not path.is_file() or path.is_symlink():
             continue
         obj = read_json(path, warnings)
         if isinstance(obj, dict) and obj.get('name', '').startswith(PREFIX):
             key = obj['name']
+            rel = path.relative_to(project).as_posix()
+            origin = 'cache' if rel.startswith('Library/PackageCache/') else 'embedded' if rel.startswith('Packages/') else 'assets'
             found.setdefault(key, []).append({
                 'path': str(path.relative_to(project)),
+                'origin': origin,
                 'version': obj.get('version'),
                 'unity_minimum': obj.get('unity'),
             })
@@ -77,29 +105,45 @@ def main():
         spec = deps.get(key)
         lockinfo = locked.get(key) or {}
         if not isinstance(lockinfo, dict): lockinfo = {}
+        declared = spec is not None or bool(lockinfo)
         branch = spec.split('#', 1)[1] if isinstance(spec, str) and '#' in spec else None
+        local_entries = found.get(key, [])
+        if not declared and local_entries and all(e['origin'] == 'cache' for e in local_entries):
+            warnings.append(f"Residual Library/PackageCache entry for {key} without manifest or lockfile activation; not treated as active.")
+            active_entries = []
+        else:
+            active_entries = local_entries
+        resolved_path = None
+        locator = lockinfo.get('version') if isinstance(lockinfo.get('version'), str) else spec
+        if isinstance(locator, str):
+            rec = resolution_outputs.get(f"{key}@{locator}")
+            if isinstance(rec, dict) and isinstance(rec.get('resolvedPath'), str):
+                resolved_path = rec['resolvedPath']
         if isinstance(spec, str) and branch and branch in ('release', 'dev', 'main'):
             warnings.append(f"Moving branch for {key}: {branch}; inspect the lockfile hash.")
-        if not found.get(key):
+        if declared and not active_entries:
             warnings.append(f"Source for {key} not found in common local locations; API cannot be proven yet.")
         packages.append({
             'name': key,
+            'declared': declared,
             'manifest_spec': spec,
             'requested_git_ref': branch,
             'lock_version': lockinfo.get('version'),
             'lock_source': lockinfo.get('source'),
             'lock_hash': lockinfo.get('hash'),
-            'local_packages': found.get(key, []),
+            'unity_resolved_path': resolved_path,
+            'local_packages': active_entries,
+            'all_local_candidates': local_entries,
         })
     if not packages:
         warnings.append('No dev.purrnet.* package found in manifest, lock or installed sources.')
-    has_prediction = any(p['name'] == 'dev.purrnet.purrdiction' for p in packages)
+    has_prediction = any(p['name'] == 'dev.purrnet.purrdiction' and (p['declared'] or p['local_packages']) for p in packages)
     print(json.dumps({
         'project': str(project),
         'unity_version': unity,
         'packages': packages,
         'purrdiction_detected': has_prediction,
-        'purrnet_core_detected': any(p['name'] == 'dev.purrnet.purrnet' for p in packages),
+        'purrnet_core_detected': any(p['name'] == 'dev.purrnet.purrnet' and (p['declared'] or p['local_packages']) for p in packages),
         'warnings': warnings,
     }, indent=2, ensure_ascii=False))
     return 0

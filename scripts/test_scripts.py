@@ -16,8 +16,12 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import inspect_project
 import docs_catalog
+import doc_coverage_matrix
+import check_doc_versions
+import audit_dedicated_readiness
 import find_api
 import guard_predicted_code
+import route_docs
 import sync_sources
 
 
@@ -138,6 +142,154 @@ class SkillScriptsTests(unittest.TestCase):
             self.assertEqual(data['markdown_count'], len(docs_catalog.CRITICAL) + 2)
             with contextlib.redirect_stdout(io.StringIO()) as f:
                 self.assertEqual(docs_catalog.coverage(target, index), 0, f.getvalue())
+
+    def test_check_doc_versions_ignores_stale_cache_and_fenced_gates(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            write(root, 'Packages/manifest.json', json.dumps({'dependencies': {}}))
+            write(root, 'Packages/packages-lock.json', json.dumps({'dependencies': {}}))
+            write(root, 'Library/PackageCache/dev.purrnet.purrdiction@stale/package.json',
+                  '{"name":"dev.purrnet.purrdiction","version":"1.4.0"}')
+            ver, src = check_doc_versions.detect(root, 'prediction')
+            self.assertIsNone(ver)
+            self.assertIn('INACTIVE', src)
+        md = '```md\n{% version range=">=9.9.9" %}\nfake\n{% endversion %}\n```\n{% version range=">=1.4.0" %}\nreal\n{% endversion %}\n'
+        gates = check_doc_versions.gate_ranges(md)
+        self.assertEqual(len(gates), 1)
+        self.assertEqual(gates[0]['range'], '>=1.4.0')
+
+    def test_guard_predicted_code_state_node_and_expression_helpers(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = write(Path(tmp), 'Assets/RunState.cs', '''
+            class RunState : PredictedStateNode<MoveState> {
+              protected override void StateSimulate(ref MoveState state, float delta) => TriggerFx();
+              void TriggerFx() { var dt = Time.deltaTime; }
+            }
+            ''')
+            issues = guard_predicted_code.inspect(path)
+            self.assertTrue(any('Unity/frame time' in x[2] and x[1] == 'StateSimulate' for x in issues), issues)
+
+            expanded = write(Path(tmp), 'Assets/Proj.cs', '''
+            class Proj : PredictedProjectile3D {
+              public SyncList<int> badList;
+              protected override void SimulationStart() {
+                var t = Time.unscaledTimeAsDouble;
+                var d = DateTimeOffset.UtcNow;
+                var g = Guid.NewGuid();
+                var r = Random.insideUnitCircle;
+                if (isCatchingUpFrames) DestroyImmediate(gameObject);
+              }
+            }
+            ''')
+            exp_issues = guard_predicted_code.inspect(expanded)
+            reasons = {x[2] for x in exp_issues}
+            self.assertIn('Unity/frame time', reasons)
+            self.assertIn('Non-predicted RNG', reasons)
+            self.assertIn('Classic Unity spawning', reasons)
+            self.assertIn('Catching-up frame branch in replay', reasons)
+            self.assertTrue(any('SyncList' in r for r in reasons), reasons)
+
+    def test_audit_dedicated_readiness_string_url_and_runlocally_false(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            write(root, 'Assets/Boot.cs', '''
+            using PurrNet;
+            public class Boot : NetworkBehaviour {
+                void Check() { var url = "https://example.test/api"; if (isHost) StartServer(); }
+                [ObserversRpc(runLocally: false)] void NotifyFalse() {}
+                [ObserversRpc(runLocally: true)] void NotifyTrue() {}
+            }
+            ''')
+            report = audit_dedicated_readiness.analyze_project(root)
+            codes = [(f['code'], f['line']) for f in report['findings']]
+            self.assertTrue(any(c == 'HOST_DEPENDENCY' for c, _ in codes), codes)
+            rpc_lines = [ln for c, ln in codes if c == 'OBSERVER_RPC_SERVER_INIT']
+            self.assertEqual(len(rpc_lines), 1, codes)
+
+    def test_new_routes_and_cheetah_coverage_classification(self):
+        expected_routes = {
+            'HostMigrationOrchestrator graceful handoff': 'host-migration',
+            'reconnexion joueur en cours de partie': 'reconnection-session-recovery',
+            'SyncVar vs RPC vs Broadcast': 'sync-mechanism-decision',
+            'Client-Only Builds PURRNET_CLIENT_ONLY_BUILDS': 'code-stripping',
+            'NetworkLOD distance throttling': 'network-lod',
+            'floating origin shift NetworkTransform': 'floating-origin',
+            'PurrBackend PurrServices cloud code': 'purrbackend-services',
+            'Publish web game WebGL hosting': 'web-games-hosting',
+            'Migrating from Mirror to PurrNet': 'migration-conversion',
+            'Convert from FishNet to PurrNet': 'migration-conversion',
+            'PredictedRigidbody 3D setup': 'predicted-components',
+            'PredictedTransform interpolation': 'predicted-components',
+            'PredictedViewAttachment in PurrDiction scenes': 'predicted-components',
+            'NetworkIdentity object pool HierarchyPool': 'network-pooling',
+            'UniTask integration with PurrNet': 'ecosystem-integrations',
+            'Troubleshooting common error not connecting': 'troubleshooting-general',
+            'test with friends parrelsync': 'testing-playtests',
+            'CreateBot isBot fake player': 'bots',
+            'PurrLobby Nakama provider setup': 'lobby-workflow',
+            'SyncArray and SyncQueue collections': 'sync-serialization',
+        }
+        for prompt, route_id in expected_routes.items():
+            with self.subTest(prompt=prompt):
+                ids = [r['id'] for r in route_docs.detailed_route(prompt)['routes']]
+                self.assertIn(route_id, ids, ids)
+        sync_docs = route_docs.detailed_route('SyncArray and SyncQueue')['docs']
+        self.assertIn('systems-and-modules/network-modules/sync-types/synclist-1.md', sync_docs)
+        self.assertIn('systems-and-modules/network-modules/sync-types/synclist-1-1.md', sync_docs)
+        lobby_docs = route_docs.detailed_route('PurrLobby Nakama')['docs']
+        self.assertIn('tools/purrlobby/nakama.md', lobby_docs)
+        bot_docs = route_docs.detailed_route('CreateBot')['docs']
+        self.assertIn('systems-and-modules/bots.md', bot_docs)
+        self.assertEqual(route_docs.detailed_route('SyncVar vs RPC vs Broadcast')['guides'][0], 'core/sync-types-decision.md')
+        self.assertEqual(route_docs.detailed_route('choisir comment synchroniser un message')['guides'][0], 'core/sync-types-decision.md')
+        self.assertEqual(route_docs.detailed_route('quel mécanisme de synchronisation choisir')['guides'][0], 'core/sync-types-decision.md')
+        self.assertEqual(route_docs.detailed_route('how to sync a message in PurrNet')['guides'][0], 'core/sync-types-decision.md')
+        self.assertEqual(route_docs.detailed_route('HostMigrationOrchestrator')['guides'][0], 'core/host-migration.md')
+        self.assertEqual(route_docs.detailed_route('reconnexion joueur en cours de partie')['guides'][0], 'core/reconnection-and-late-join.md')
+        self.assertEqual(route_docs.detailed_route('PurrBackend cloud code')['guides'][0], 'addons/purrbackend-services-workflow.md')
+        # "mirror predicted" must not trigger Mirror migration
+        mirror_pred = [r['id'] for r in route_docs.detailed_route('mirror predicted prefab with NetworkIdentity')['routes']]
+        self.assertNotIn('migration-conversion', mirror_pred)
+
+        rules = json.loads((HERE.parent / 'references/task-routes.json').read_text(encoding='utf-8'))['rules']
+        classified = doc_coverage_matrix.classify({
+            'services/backend/new-page.md',
+            'cheetah/godot/README.md',
+            'systems-and-modules/host-migration/README.md',
+        }, rules)
+        self.assertIn('services/backend/new-page.md', classified['unrouted_technical'])
+        self.assertEqual(classified['prelaunch'], ['cheetah/godot/README.md'])
+        self.assertEqual(classified['critical_unrouted'], [])
+
+    def test_find_api_and_inspect_project_live_ids_and_stale_cache(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            write(root, 'ProjectSettings/ProjectVersion.txt', 'm_EditorVersion: 6000.3.11f1\n')
+            write(root, 'Packages/manifest.json', json.dumps({'dependencies': {}}))
+            write(root, 'Packages/packages-lock.json', json.dumps({'dependencies': {}}))
+            write(root, 'Assets/PurrVoice/Runtime/Voice.cs', 'public class VoicePlayer {}')
+            write(root, 'Assets/ThirdParty/Nested/PurrServices/package.json', '{"name":"dev.purrnet.services","version":"1.5.0"}')
+            write(root, 'Library/PackageCache/dev.purrnet.purrdiction@stale/package.json', '{"name":"dev.purrnet.purrdiction","version":"1.4.0"}')
+            found_roots = list(find_api.roots(root))
+            self.assertIn(root / 'Assets/PurrVoice', found_roots)
+            self.assertFalse(any('PackageCache' in str(r) for r in found_roots))
+            with patch.object(sys, 'argv', ['inspect_project.py', str(root)]):
+                with contextlib.redirect_stdout(io.StringIO()) as f:
+                    rc = inspect_project.main()
+            self.assertEqual(rc, 0)
+            data = json.loads(f.getvalue())
+            self.assertFalse(data['purrdiction_detected'])
+            self.assertTrue(any(p['name'] == 'dev.purrnet.services' for p in data['packages']))
+
+    def test_docs_catalog_excludes_cheetah_by_default(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            write(root, 'SUMMARY.md', '[A](cheetah/a.md)\n')
+            write(root, 'cheetah/a.md', '# CheetahConsensusOnly\n')
+            with contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(docs_catalog.search(root, 'CheetahConsensusOnly', '', 10), 1)
+                self.assertEqual(docs_catalog.search(root, 'CheetahConsensusOnly', 'cheetah', 10), 0)
+                self.assertEqual(docs_catalog.search(root, 'CheetahConsensusOnly', '', 10, include_cheetah=True), 0)
 
 
 if __name__ == '__main__':

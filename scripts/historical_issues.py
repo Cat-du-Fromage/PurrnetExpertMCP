@@ -14,6 +14,11 @@ import sys
 import unicodedata
 
 ROOT = Path(__file__).resolve().parents[1]
+SCRIPTS_DIR = Path(__file__).resolve().parent
+if str(SCRIPTS_DIR) not in sys.path:
+    sys.path.insert(0, str(SCRIPTS_DIR))
+import purrnet_common
+
 CATALOG = ROOT / 'references' / 'historical' / 'incident-catalog.json'
 PIN = 'e6140a571228044fe670b500e245f6bb370b2e06'
 
@@ -30,9 +35,12 @@ def read_catalog(path: Path = CATALOG) -> dict:
 
 
 def semver(s: str | None):
-    if not isinstance(s, str):return None
-    m = re.fullmatch(r'v?(\d+)\.(\d+)\.(\d+)(?:[-+].*)?', s.strip(), re.IGNORECASE)
-    return tuple(int(x) for x in m.groups()) if m else None
+    if not isinstance(s, str):
+        return None
+    raw = s.strip()
+    if raw[:1] in ('v', 'V'):
+        raw = raw[1:]
+    return purrnet_common.parse_version(raw)
 
 
 def project_package_version(project: Path | None, package: str):
@@ -40,18 +48,34 @@ def project_package_version(project: Path | None, package: str):
 
     Manifest git branches cannot be treated as exact package versions. Prefer actual
     package.json and lockfile when they agree, but report conflicting evidence.
+    Leftover Library/PackageCache folders are ignored unless activated in manifest.json
+    or packages-lock.json.
     """
     if not project:return None, 'No project provided'
     if not project.is_dir():return None,'Unity project directory not found'
     sources=[]
+    activated:set[str]=set()
+    manifest=project/'Packages/manifest.json'
+    try:
+        if manifest.is_file():
+            mdeps=json.loads(manifest.read_text(encoding='utf-8-sig')).get('dependencies',{})
+            if isinstance(mdeps,dict):
+                activated.update(k for k in mdeps if isinstance(k,str))
+    except (ValueError,OSError,AttributeError):
+        pass
     lock=project/'Packages/packages-lock.json'
     try:
         if lock.is_file():
-            val=json.loads(lock.read_text(encoding='utf-8-sig')).get('dependencies',{}).get(package,{})
-            if isinstance(val,dict) and semver(val.get('version')):
-                sources.append(('packages-lock.json',val['version']))
+            ldeps=json.loads(lock.read_text(encoding='utf-8-sig')).get('dependencies',{})
+            if isinstance(ldeps,dict):
+                activated.update(k for k in ldeps if isinstance(k,str))
+                val=ldeps.get(package,{})
+                if isinstance(val,dict) and semver(val.get('version')):
+                    sources.append(('packages-lock.json',val['version']))
     except (ValueError,OSError,AttributeError) as e:return None,f'Could not inspect lockfile: {e}'
-    roots=[project/'Packages',project/'Library/PackageCache',project/'Assets/PurrNet',project/'Assets/PurrDiction']
+    roots=[project/'Packages',project/'Assets/PurrNet',project/'Assets/PurrDiction']
+    if package in activated:
+        roots.insert(1, project/'Library/PackageCache')
     for parent in roots:
         if parent.is_file():continue
         if parent.name in ('PurrNet','PurrDiction'):
@@ -80,15 +104,15 @@ def version_assessment(issue: dict, version: str | None):
         return 'fix_version_unspecified', 'Archived account has no validated version boundary.'
     if current is None:
         return 'unknown_version', 'Cannot compare: resolve installed package.json or lockfile.'
-    if current < fixed:
+    if purrnet_common.compare(current, fixed) < 0:
         return 'older_than_claimed_fix', f'Installed {version} predates claimed historical {issue["claimed_fixed_in"]}; verify applicability before upgrading.'
     return 'at_or_after_claimed_fix', f'Installed {version} is >= claimed historical {issue["claimed_fixed_in"]}. Do NOT presume this old bug explains a new failure.'
 
 
 def analyze(issue: dict, project:Path|None=None, version:str|None=None):
-    kind='dev.purrnet.purrdiction' if issue['id'].startswith('PREDICTION_') else 'dev.purrnet.purrnet'
+    kind=issue.get('package') or ('dev.purrnet.purrdiction' if issue['id'].startswith('PREDICTION_') else 'dev.purrnet.purrnet')
     found, why=project_package_version(project,kind) if project else (None,'No Unity project provided')
-    if version and found and semver(version)!=semver(found):
+    if version and found and purrnet_common.compare(semver(version), semver(found))!=0:
         label='conflicting_override'; detail=f'CLI version {version} conflicts with resolved {kind} {found}; refusing comparison.'
         used=None
     else:
@@ -122,7 +146,7 @@ def main(argv=None):
     p.add_argument('--limit',type=int,default=8)
     p.add_argument('--json',action='store_true')
     args=p.parse_args(argv)
-    if args.limit<1 or args.limit>35:p.error('--limit must be between 1 and 35')
+    if args.limit<1 or args.limit>100:p.error('--limit must be between 1 and 100')
     if not args.query and not args.id:p.error('Provide a query or --id')
     if args.version and semver(args.version) is None:p.error('--version must be a semver (1.20.0)')
     try:

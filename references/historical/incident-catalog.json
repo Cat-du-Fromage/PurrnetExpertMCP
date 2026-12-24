@@ -260,24 +260,26 @@
     },
     {
       "id": "OWNER_FALSE_DESPAWN",
-      "title": "isOwner is false during OnDespawn",
+      "title": "isOwner is false during OnDespawned",
       "classification": "expected_behavior",
       "claimed_fixed_in": "1.3.3",
       "search_terms": [
         "isowner false despawn",
+        "isowner false ondespawned",
         "on despawn owner",
         "owner false ondespawn",
+        "ondespawned owner",
         "on despawn propriétaire"
       ],
-      "historical_hypothesis": "Archived note explicitly calls this expected behaviour, not a bug. Teardown may occur after ownership is cleared.",
-      "verify": "Capture old owner before despawn if needed; base cleanup on server context, stored identifiers and lifecycle, not only isOwner.",
+      "historical_hypothesis": "Archived note explicitly calls this expected behaviour (using legacy 'OnDespawn()' spelling in v1.3.3 changelog), not a bug. Teardown occurs after ownership is cleared.",
+      "verify": "Capture old owner before despawn if needed; base cleanup on server context, stored identifiers and OnDespawned lifecycle, not only isOwner.",
       "official_docs": [
         "systems-and-modules/network-identity/networkbehaviour.md"
       ],
       "historical_source": "docs/changelogs/versions.md",
       "historical_url": "https://github.com/nmban/Purrnet-Stray_Help/blob/e6140a571228044fe670b500e245f6bb370b2e06/docs/changelogs/versions.md",
       "source_revision": "e6140a571228044fe670b500e245f6bb370b2e06",
-      "note": "The archive labels this expected behavior around v1.3.3; do not recommend upgrading to fix an expected lifecycle state."
+      "note": "The archive labels this expected behavior around v1.3.3; do not recommend upgrading to fix an expected lifecycle state. Current lifecycle callback is OnDespawned."
     },
     {
       "id": "LATE_JOIN_LIST",
@@ -585,6 +587,7 @@
     },
     {
       "id": "PREDICTION_ROLLBACK_LATE_JOIN",
+      "package": "dev.purrnet.purrdiction",
       "title": "Prediction late join, pool or input replay divergence",
       "classification": "historical_fixed",
       "claimed_fixed_in": "1.3.3",
@@ -604,7 +607,7 @@
       "historical_source": "docs/changelogs/versions.md",
       "historical_url": "https://github.com/nmban/Purrnet-Stray_Help/blob/e6140a571228044fe670b500e245f6bb370b2e06/docs/changelogs/versions.md",
       "source_revision": "e6140a571228044fe670b500e245f6bb370b2e06",
-      "note": "Version is for PurrDiction, NOT PurrNet core; time window spans multiple releases; 1.3.3 is latest milestone named in this archived summary."
+      "note": "Version is for PurrDiction, NOT PurrNet core; see also version-specific PREDICTION_* entries for v1.1.0 through v1.3.3."
     },
     {
       "id": "STEAM_CS1061",
@@ -677,10 +680,11 @@
         "transform cannot serialize",
         "gameobject not serializable",
         "transform rpc null",
-        "sync list gameobject"
+        "sync list gameobject",
+        "networkid transform"
       ],
-      "historical_hypothesis": "Archive says Transform/GameObject never serialize, but modern PurrNet supports object/transform packers under specific registration/spawn conditions.",
-      "verify": "Check actual type and whether its NetworkIdentity is spawned/registered/visible; when in predicted STATE use PredictedObjectID, for deferred classic references evaluate SyncLazyRef.",
+      "historical_hypothesis": "Archive FAQ says Transform/GameObject never serialize, yet even Stray Help's own v1.2.1 changelog added writers for GameObject, Transform, and NetworkIdentity (updated for network assets in v1.13.2; GlobalNetworkID and SyncLazyRef added in v1.20.0).",
+      "verify": "Check actual type and whether its NetworkIdentity is spawned/registered/visible in a networked hierarchy; in predicted STATE use PredictedObjectID, and for deferred/cross-scene classic references evaluate GlobalNetworkID or SyncLazyRef.",
       "official_docs": [
         "systems-and-modules/bitpacker-serialization/networking-custom-classes-structs-and-types.md",
         "systems-and-modules/network-modules/sync-types/synclazyref.md"
@@ -688,7 +692,7 @@
       "historical_source": "docs/FAQ.md",
       "historical_url": "https://github.com/nmban/Purrnet-Stray_Help/blob/e6140a571228044fe670b500e245f6bb370b2e06/docs/FAQ.md",
       "source_revision": "e6140a571228044fe670b500e245f6bb370b2e06",
-      "note": "Older blanket claims are overbroad; some non-networked Transform references still serialize as null. Verify exact installed packer and context."
+      "note": "Older blanket claims are overbroad; non-networked or unspawned Transform/GameObject references still serialize as null. Verify exact installed BitPacker writers and context."
     },
     {
       "id": "LEGACY_SCENE_EVENT",
@@ -741,17 +745,18 @@
         "purrtransport production",
         "purrtransport dev only",
         "purrtransport relay free",
-        "purrtransport unsafe"
+        "purrtransport unsafe",
+        "purrrelay production"
       ],
-      "historical_hypothesis": "Archived support advice described its free relay in 2024/25 as development only; this is deployment and service-policy dependent.",
-      "verify": "Check official current PurrTransport documentation, relay terms, capacity, deployment architecture and latest package.",
+      "historical_hypothesis": "Archived 2024/2025 FAQ advice called PurrTransport's free relay development-only. PurrTransport later gained UDP (v1.16.0), NAT P2P (v1.20.0), and free production PurrRelay (Nov 2026) for projects linked via PurrServices (Player Builds profile), plus self-hostable MIT PurrRelay.",
+      "verify": "Check official current purr-transport.md docs, confirm the project is linked via PurrServices (unlinked profiles still use the shared test relay), verify region selection and fair-use terms.",
       "official_docs": [
         "systems-and-modules/transports/purr-transport.md"
       ],
       "historical_source": "docs/FAQ.md",
       "historical_url": "https://github.com/nmban/Purrnet-Stray_Help/blob/e6140a571228044fe670b500e245f6bb370b2e06/docs/FAQ.md",
       "source_revision": "e6140a571228044fe670b500e245f6bb370b2e06",
-      "note": "Never generalize a historical service limitation to every present PurrTransport topology."
+      "note": "SUPERSEDED: PurrRelay is free in development and production for linked projects under fair use, and self-hostable under MIT. Do not repeat the 2024 dev-only prohibition as current truth."
     },
     {
       "id": "SCENE_PERSISTENT_CHAT",
@@ -772,6 +777,489 @@
       "historical_url": "https://github.com/nmban/Purrnet-Stray_Help/blob/e6140a571228044fe670b500e245f6bb370b2e06/docs/FAQ.md",
       "source_revision": "e6140a571228044fe670b500e245f6bb370b2e06",
       "note": "Archived incident: the claimed patch/version is historical evidence, not proof of current regression or a mandatory upgrade."
+    },
+    {
+      "id": "UNITASK_DEPENDENCY_REMOVED",
+      "package": "dev.purrnet.purrnet",
+      "title": "UniTask removed as bundled PurrNet dependency",
+      "classification": "feature_milestone",
+      "claimed_fixed_in": "1.12.1",
+      "search_terms": [
+        "unitask missing",
+        "unitask compile error",
+        "unitask removed dependency",
+        "cysharp unitask purrnet"
+      ],
+      "historical_hypothesis": "PurrNet v1.12.1 removed UniTask as a bundled dependency; projects relying on UniTask fail to compile after upgrading until UniTask is installed explicitly via UPM.",
+      "verify": "Check Packages/manifest.json for Cysharp/UniTask, verify async RPC return types (Task vs UniTask), and inspect integrations/unitask.md for the installed version.",
+      "official_docs": [
+        "integrations/unitask.md",
+        "getting-started/installation-setup.md"
+      ],
+      "historical_source": "docs/changelogs/versions.md",
+      "historical_url": "https://github.com/nmban/Purrnet-Stray_Help/blob/e6140a571228044fe670b500e245f6bb370b2e06/docs/changelogs/versions.md",
+      "source_revision": "e6140a571228044fe670b500e245f6bb370b2e06",
+      "note": "Breaking dependency change in v1.12.1, not a bug fix. Install UniTask explicitly if your project uses UniTask APIs."
+    },
+    {
+      "id": "OPENUPM_PACKAGE_RENAME",
+      "package": "dev.purrnet.purrnet",
+      "title": "OpenUPM package rename requires remove and reinstall",
+      "classification": "feature_milestone",
+      "claimed_fixed_in": "1.12.1",
+      "search_terms": [
+        "openupm package rename",
+        "dev.purrnet.purrnet duplicate",
+        "remove and reinstall purrnet",
+        "package manager update broken 1.12"
+      ],
+      "historical_hypothesis": "PurrNet v1.12.1 changed its UPM package name to dev.purrnet.purrnet for OpenUPM; updates.txt warned users to remove and reinstall rather than upgrading in place.",
+      "verify": "Inspect Packages/manifest.json, Packages/packages-lock.json, and Assets/ for duplicate PurrNet installs (Asset Store vs Git/OpenUPM).",
+      "official_docs": [
+        "getting-started/installation-setup.md"
+      ],
+      "historical_source": "docs/raw/updates.txt",
+      "historical_url": "https://github.com/nmban/Purrnet-Stray_Help/blob/e6140a571228044fe670b500e245f6bb370b2e06/docs/raw/updates.txt",
+      "source_revision": "e6140a571228044fe670b500e245f6bb370b2e06",
+      "note": "Migration note from v1.12.1 release announcement in updates.txt."
+    },
+    {
+      "id": "DDOL_SCENE_RULE",
+      "package": "dev.purrnet.purrnet",
+      "title": "DontDestroyOnLoad objects fail to sync or preserve order",
+      "classification": "historical_fixed",
+      "claimed_fixed_in": "1.17.0",
+      "search_terms": [
+        "dontdestroyonload not syncing",
+        "ddol scene not networked",
+        "alwaysincludedontdestroyonloadscene",
+        "ddol order broken",
+        "ddol network rules"
+      ],
+      "historical_hypothesis": "v1.8.2 changed default DontDestroyOnLoad to false, v1.12.1 added AlwaysIncludeDontDestroyOnLoadScene in NetworkRules, and v1.17.0 fixed Unity DDOL ordering; dev answers note DDOL sync failures usually stem from missing the NetworkRule or loading scenes outside SceneModule.",
+      "verify": "Check NetworkRules AlwaysIncludeDontDestroyOnLoadScene setting, confirm scenes are loaded via PurrNet SceneModule, and verify NetworkManager persistence settings.",
+      "official_docs": [
+        "systems-and-modules/network-identity/dont-destroy-on-load.md",
+        "systems-and-modules/network-manager/network-rules.md"
+      ],
+      "historical_source": "docs/changelogs/versions.md",
+      "historical_url": "https://github.com/nmban/Purrnet-Stray_Help/blob/e6140a571228044fe670b500e245f6bb370b2e06/docs/changelogs/versions.md",
+      "source_revision": "e6140a571228044fe670b500e245f6bb370b2e06",
+      "note": "Spans v1.8.2 default flip, v1.12.1 rule addition, and v1.17.0 DDOL ordering fix; always inspect active NetworkRules."
+    },
+    {
+      "id": "AWAKE_MODULE_REGISTRATION",
+      "package": "dev.purrnet.purrnet",
+      "title": "Awake not called before registering modules or delta/MTU mismatch",
+      "classification": "historical_fixed",
+      "claimed_fixed_in": "1.19.0",
+      "search_terms": [
+        "awake before registering modules",
+        "oninitializemodules awake",
+        "syncvar cached value catchup",
+        "delta module hardcoded mtu",
+        "delta hash collision",
+        "rpc response buffer overflow"
+      ],
+      "historical_hypothesis": "v1.19.0 fixed Awake not running before module registration, SyncVar client changes clobbered by server catch-ups, RPC response buffer overflow, delta module hardcoded MTU, and delta hash collisions.",
+      "verify": "Ensure SyncVar/NetworkModule fields are initialized in field initializers, Awake, or OnInitializeModules (never swapped after spawn), and run Tools -> PurrNet -> Features -> Debug -> Enable Delta Validator (PURR_DELTA_CHECK) if delta packing diverges.",
+      "official_docs": [
+        "systems-and-modules/network-modules/common-pitfalls.md",
+        "systems-and-modules/network-modules/sync-types/syncvar.md",
+        "systems-and-modules/bitpacker-serialization/delta-packers.md"
+      ],
+      "historical_source": "docs/changelogs/versions.md",
+      "historical_url": "https://github.com/nmban/Purrnet-Stray_Help/blob/e6140a571228044fe670b500e245f6bb370b2e06/docs/changelogs/versions.md",
+      "source_revision": "e6140a571228044fe670b500e245f6bb370b2e06",
+      "note": "Archived incident: verify installed version and module initialization order rather than assuming a v1.19.0 bug."
+    },
+    {
+      "id": "SYNCVAR_STOPS_SENDING",
+      "package": "dev.purrnet.purrnet",
+      "title": "SyncVar stops sending updates or misses dirty equality check",
+      "classification": "historical_fixed",
+      "claimed_fixed_in": "1.14.0",
+      "search_terms": [
+        "syncvar stops sending",
+        "syncvar equality regression",
+        "syncvar setdirty",
+        "syncvar not updating reference type"
+      ],
+      "historical_hypothesis": "v1.9.3 fixed SyncVar stopping sends after time, v1.13.2 added SetDirty for in-place mutations, and v1.14.0 fixed a SyncVar equality check regression.",
+      "verify": "Check if a reference-type SyncVar is mutated in place without calling SetDirty(), verify writer authority/ownerAuth, and confirm installed version.",
+      "official_docs": [
+        "systems-and-modules/network-modules/sync-types/syncvar.md",
+        "systems-and-modules/network-modules/common-pitfalls.md"
+      ],
+      "historical_source": "docs/changelogs/versions.md",
+      "historical_url": "https://github.com/nmban/Purrnet-Stray_Help/blob/e6140a571228044fe670b500e245f6bb370b2e06/docs/changelogs/versions.md",
+      "source_revision": "e6140a571228044fe670b500e245f6bb370b2e06",
+      "note": "In-place mutation of mutable class fields inside SyncVar<T> still requires SetDirty() in modern versions."
+    },
+    {
+      "id": "ILPP_KNOWN_ERRORS",
+      "package": "dev.purrnet.purrnet",
+      "title": "ILPP failures: GetLocalPlayer, IBufferWriter, NuGetForUnity loop, tuples stripping",
+      "classification": "historical_fixed",
+      "claimed_fixed_in": "1.13.2",
+      "search_terms": [
+        "ibufferwriter ilpp",
+        "nugetforunity infinite loop",
+        "getlocalplayer il compiler error",
+        "tuples code stripping",
+        "no default constructor serializing"
+      ],
+      "historical_hypothesis": "Historical ILPP/codegen patches across v1.2.3 (GetLocalPlayer IL), v1.8.1 (IBufferWriter load), v1.12.4 (NuGetForUnity.dll infinite loop & types without default ctor), and v1.13.2 (tuples breaking code stripping).",
+      "verify": "Capture exact Unity/ILPP stack trace, target assembly, third-party DLLs, asmdef references, and code stripping level before changing project settings.",
+      "official_docs": [
+        "systems-and-modules/code-stripping.md",
+        "systems-and-modules/bitpacker-serialization/networking-custom-classes-structs-and-types.md"
+      ],
+      "historical_source": "docs/changelogs/versions.md",
+      "historical_url": "https://github.com/nmban/Purrnet-Stray_Help/blob/e6140a571228044fe670b500e245f6bb370b2e06/docs/changelogs/versions.md",
+      "source_revision": "e6140a571228044fe670b500e245f6bb370b2e06",
+      "note": "Spans v1.2.3 through v1.13.2; check the exact failing assembly and Unity/PurrNet versions."
+    },
+    {
+      "id": "WEBGL_TRANSPORT_COMPAT",
+      "package": "dev.purrnet.purrnet",
+      "title": "WebGL build/runtime errors: delta packing, dynCall, IPv6 default, license crash",
+      "classification": "historical_fixed",
+      "claimed_fixed_in": "1.14.0",
+      "search_terms": [
+        "webgl delta packing build",
+        "dyncall missing webgl",
+        "webtransport ipv6 force ipv4",
+        "webtransport license crash webgl",
+        "webgl purrtransport caching"
+      ],
+      "historical_hypothesis": "Historical WebGL/WebTransport fixes: v1.7.2 delta packing IL on WebGL, v1.8.2 missing dynCall, v1.13.2 WebGL PurrTransport caching, v1.14.0 force IPv4 and WebGL license crash.",
+      "verify": "Capture browser console and Unity WebGL build log, TLS/WSS certificates, IPv4/IPv6 binding, and installed transport configuration.",
+      "official_docs": [
+        "systems-and-modules/transports/web-transport.md",
+        "systems-and-modules/transports/purr-transport.md"
+      ],
+      "historical_source": "docs/changelogs/versions.md",
+      "historical_url": "https://github.com/nmban/Purrnet-Stray_Help/blob/e6140a571228044fe670b500e245f6bb370b2e06/docs/changelogs/versions.md",
+      "source_revision": "e6140a571228044fe670b500e245f6bb370b2e06",
+      "note": "Archived incident spanning v1.7.2 to v1.14.0; verify exact browser/transport logs."
+    },
+    {
+      "id": "STEAM_LINGERING_STATE",
+      "package": "dev.purrnet.purrnet",
+      "title": "SteamTransport lingering state or client connections left open on stop",
+      "classification": "historical_fixed",
+      "claimed_fixed_in": "1.18.0",
+      "search_terms": [
+        "steamtransport lingering state",
+        "steam server stop not closing clients",
+        "steam reconnect stale state",
+        "steamtransport restart error"
+      ],
+      "historical_hypothesis": "v1.12.1, v1.13.2, and v1.18.0 patched Steam server state cleanup and closing existing client connections on shutdown.",
+      "verify": "Test StopServer/StopClient followed by a fresh StartHost/StartClient cycle, log Steam connection callbacks, and check whether Steamworks.NET or Facepunch backend is installed.",
+      "official_docs": [
+        "systems-and-modules/transports/steam-transport.md"
+      ],
+      "historical_source": "docs/changelogs/versions.md",
+      "historical_url": "https://github.com/nmban/Purrnet-Stray_Help/blob/e6140a571228044fe670b500e245f6bb370b2e06/docs/changelogs/versions.md",
+      "source_revision": "e6140a571228044fe670b500e245f6bb370b2e06",
+      "note": "Archived incident spanning v1.12.1 to v1.18.0."
+    },
+    {
+      "id": "COMPOSITE_TRANSPORT_SHUTDOWN",
+      "package": "dev.purrnet.purrnet",
+      "title": "CompositeTransport 'server already started' or v1.12.1 ownership regression",
+      "classification": "historical_fixed",
+      "claimed_fixed_in": "1.12.2",
+      "search_terms": [
+        "composite transport server already started",
+        "compositetransport shutdown",
+        "1.12.1 ownership regression",
+        "composite transport restart"
+      ],
+      "historical_hypothesis": "v1.10.0 fixed CompositeTransport server shutdown, and v1.12.2 fixed CompositeTransport 'server already started' plus an ownership regression introduced in v1.12.1 (flagged in updates.txt).",
+      "verify": "Inspect CompositeTransport child transport states during stop/restart and check exact ownership events on installed PurrNet version.",
+      "official_docs": [
+        "systems-and-modules/transports/composite-transport.md",
+        "systems-and-modules/network-identity/ownership.md"
+      ],
+      "historical_source": "docs/changelogs/versions.md",
+      "historical_url": "https://github.com/nmban/Purrnet-Stray_Help/blob/e6140a571228044fe670b500e245f6bb370b2e06/docs/changelogs/versions.md",
+      "source_revision": "e6140a571228044fe670b500e245f6bb370b2e06",
+      "note": "Archived incident covering v1.10.0–v1.12.2."
+    },
+    {
+      "id": "SAME_TICK_SPAWN_AND_BONES_MTU",
+      "package": "dev.purrnet.purrnet",
+      "title": "Same-tick dual player join spawn concurrency or NetworkBones crossing MTU",
+      "classification": "historical_fixed",
+      "claimed_fixed_in": "1.18.0",
+      "search_terms": [
+        "networkbones mtu",
+        "networkbones breaks",
+        "two players join same tick spawn",
+        "spawning concurrency bug"
+      ],
+      "historical_hypothesis": "v1.18.0 fixed NetworkBones breaking when exceeding MTU limits and an inconsistent spawning concurrency bug when two players joined on the same tick.",
+      "verify": "Profile NetworkBones bone count and packet bytes in Bandwidth Profiler, and test simultaneous multi-client joins on a dedicated server.",
+      "official_docs": [
+        "plug-n-play-components/network-bones.md",
+        "systems-and-modules/network-identity/spawning-and-despawning/README.md"
+      ],
+      "historical_source": "docs/changelogs/versions.md",
+      "historical_url": "https://github.com/nmban/Purrnet-Stray_Help/blob/e6140a571228044fe670b500e245f6bb370b2e06/docs/changelogs/versions.md",
+      "source_revision": "e6140a571228044fe670b500e245f6bb370b2e06",
+      "note": "Archived incident from v1.18.0."
+    },
+    {
+      "id": "PREDICTION_SLEEPING_RB_AND_LATEAWAKE",
+      "package": "dev.purrnet.purrdiction",
+      "title": "PurrDiction: sleeping rigidbodies, PredictedHierarchy.Create in LateAwake, pool RB velocity",
+      "classification": "historical_fixed",
+      "claimed_fixed_in": "1.1.0",
+      "search_terms": [
+        "predicted rigidbody never sleeps",
+        "predictedhierarchy create lateawake",
+        "predictedstatemachine reenter same state",
+        "predicted pool rigidbody velocity"
+      ],
+      "historical_hypothesis": "PurrDiction v1.1.0 fixed rigidbodies never sleeping due to rollback, PredictedHierarchy.Create inside LateAwake, PredictedStateMachine re-entering the same state, rigidbody velocity reset on pooling, and server stop/restart cleanup.",
+      "verify": "Verify installed dev.purrnet.purrdiction version, rigidbody sleep thresholds, pool reset hooks, and where PredictedHierarchy.Create is called.",
+      "official_docs": [
+        "client-side-prediction/built-in-components/predicted-rigidbody-2d-and-3d.md",
+        "client-side-prediction/predicted-hierarchy.md",
+        "client-side-prediction/predicted-state-machine/README.md"
+      ],
+      "historical_source": "docs/changelogs/versions.md",
+      "historical_url": "https://github.com/nmban/Purrnet-Stray_Help/blob/e6140a571228044fe670b500e245f6bb370b2e06/docs/changelogs/versions.md",
+      "source_revision": "e6140a571228044fe670b500e245f6bb370b2e06",
+      "note": "Version is for PurrDiction (dev.purrnet.purrdiction), NOT PurrNet core."
+    },
+    {
+      "id": "PREDICTION_DOMAIN_RELOAD",
+      "package": "dev.purrnet.purrdiction",
+      "title": "PurrDiction breaks when Enter Play Mode Domain Reload is disabled",
+      "classification": "historical_fixed",
+      "claimed_fixed_in": "1.2.0",
+      "search_terms": [
+        "purrdiction domain reload disabled",
+        "enter play mode domain reload prediction",
+        "prediction static state stale play mode"
+      ],
+      "historical_hypothesis": "PurrDiction v1.2.0 fixed issues when Unity Domain Reload is disabled (and added server control of bot owner inputs).",
+      "verify": "Test with Domain Reload enabled vs disabled, audit static caches/events in user scripts, and check installed PurrDiction version.",
+      "official_docs": [
+        "client-side-prediction/best-practices.md",
+        "client-side-prediction/development-shortcuts.md"
+      ],
+      "historical_source": "docs/changelogs/versions.md",
+      "historical_url": "https://github.com/nmban/Purrnet-Stray_Help/blob/e6140a571228044fe670b500e245f6bb370b2e06/docs/changelogs/versions.md",
+      "source_revision": "e6140a571228044fe670b500e245f6bb370b2e06",
+      "note": "Version is for PurrDiction (dev.purrnet.purrdiction), NOT PurrNet core."
+    },
+    {
+      "id": "PREDICTION_INTERPOLATED_DISPOSABLE_LEAK",
+      "package": "dev.purrnet.purrdiction",
+      "title": "PurrDiction: interpolated state disposable leaks and PredictedRandom small-value repeats",
+      "classification": "historical_fixed",
+      "claimed_fixed_in": "1.2.1",
+      "search_terms": [
+        "interpolated state memory leak",
+        "predicted disposable leak",
+        "predictedrandom repeated values",
+        "predicted inputs not disposed"
+      ],
+      "historical_hypothesis": "PurrDiction v1.2.1 fixed interpolated state not returning disposable collections, input disposal leaks, and PredictedRandom repeating small values.",
+      "verify": "Enable the Disposable collection memory leak checker, audit Dispose() on every IPredictedData struct holding DisposableList/Dictionary/Array/HashSet, and check PurrDiction version.",
+      "official_docs": [
+        "client-side-prediction/disposable-collections.md",
+        "client-side-prediction/state-handling.md"
+      ],
+      "historical_source": "docs/changelogs/versions.md",
+      "historical_url": "https://github.com/nmban/Purrnet-Stray_Help/blob/e6140a571228044fe670b500e245f6bb370b2e06/docs/changelogs/versions.md",
+      "source_revision": "e6140a571228044fe670b500e245f6bb370b2e06",
+      "note": "Version is for PurrDiction (dev.purrnet.purrdiction), NOT PurrNet core."
+    },
+    {
+      "id": "PREDICTION_MULTISCENE_DELTA_AND_CONTROLLER",
+      "package": "dev.purrnet.purrdiction",
+      "title": "PurrDiction: multi-scene PredictionManager delta packing, isController pre-ready, verifiedState wrong",
+      "classification": "historical_fixed",
+      "claimed_fixed_in": "1.2.2",
+      "search_terms": [
+        "multiple prediction managers delta packing",
+        "iscontroller failing predicted scene object",
+        "verifiedstate wrong value",
+        "predicted multiscene delta"
+      ],
+      "historical_hypothesis": "PurrDiction v1.2.2 fixed delta packing across multiple scenes each with their own PredictionManager, isController failing before network ready on predicted scene objects with input, and wrong verifiedState values.",
+      "verify": "Check PredictionManager count per scene, run Tools -> PurrNet -> Features -> Debug -> Enable Delta Validator (PURR_DELTA_CHECK), log isController/verifiedState timing, and confirm PurrDiction version.",
+      "official_docs": [
+        "client-side-prediction/predicted-modules/README.md",
+        "client-side-prediction/input-handling.md",
+        "client-side-prediction/state-handling.md"
+      ],
+      "historical_source": "docs/changelogs/versions.md",
+      "historical_url": "https://github.com/nmban/Purrnet-Stray_Help/blob/e6140a571228044fe670b500e245f6bb370b2e06/docs/changelogs/versions.md",
+      "source_revision": "e6140a571228044fe670b500e245f6bb370b2e06",
+      "note": "Version is for PurrDiction (dev.purrnet.purrdiction), NOT PurrNet core."
+    },
+    {
+      "id": "PREDICTION_LATESIMULATE_AND_INPUT_ORDER",
+      "package": "dev.purrnet.purrdiction",
+      "title": "PurrDiction: LateSimulate physics order, input prep order, pool events, state machine late join",
+      "classification": "historical_fixed",
+      "claimed_fixed_in": "1.2.3",
+      "search_terms": [
+        "latesimulate before physics",
+        "input prepared before simulation",
+        "predicted pool events not firing",
+        "predicted state machine late join",
+        "lateupdateview"
+      ],
+      "historical_hypothesis": "PurrDiction v1.2.3 fixed LateSimulate running before physics, ensured inputs are prepared before simulation regardless of execution order, fixed predicted pool events, fixed predicted state machine late-join inconsistencies, and added LateUpdateView and global predicted random.",
+      "verify": "Verify execution order of Simulate, physics pass, LateSimulate, UpdateView, and LateUpdateView; check installed PurrDiction version.",
+      "official_docs": [
+        "client-side-prediction/flow.md",
+        "client-side-prediction/views-and-interpolation.md",
+        "client-side-prediction/predicted-state-machine/README.md"
+      ],
+      "historical_source": "docs/changelogs/versions.md",
+      "historical_url": "https://github.com/nmban/Purrnet-Stray_Help/blob/e6140a571228044fe670b500e245f6bb370b2e06/docs/changelogs/versions.md",
+      "source_revision": "e6140a571228044fe670b500e245f6bb370b2e06",
+      "note": "Version is for PurrDiction (dev.purrnet.purrdiction), NOT PurrNet core."
+    },
+    {
+      "id": "PREDICTION_HIERARCHY_CREATE_AND_TORQUE",
+      "package": "dev.purrnet.purrdiction",
+      "title": "PurrDiction: raw Instantiate silently unsynced (needs hierarchy.Create) and AddTorque inertia mismatch",
+      "classification": "historical_fixed",
+      "claimed_fixed_in": "1.3.3",
+      "search_terms": [
+        "hierarchy.create warning",
+        "predicted runtime spawn never syncing",
+        "addtorque inertia tensor mismatch",
+        "predicted unreliable packet loss",
+        "predictedparent hidefrom"
+      ],
+      "historical_hypothesis": "PurrDiction v1.3.3 added warnings when predicted objects are spawned without hierarchy.Create (previously silently unsynced), fixed AddTorque inertia tensor (3D) / moment of inertia (2D) math, and introduced unreliable syncing, prediction policies, visibility (HideFrom/ShowTo), and PredictedParent.",
+      "verify": "Replace any runtime Instantiate/Destroy of predicted objects with hierarchy.Create/Delete inside Simulate, verify PredictedRigidbody torque math, and check PurrDiction version.",
+      "official_docs": [
+        "client-side-prediction/predicted-hierarchy.md",
+        "client-side-prediction/built-in-components/predicted-rigidbody-2d-and-3d.md",
+        "client-side-prediction/prediction-policies.md",
+        "client-side-prediction/predicted-visibility.md"
+      ],
+      "historical_source": "docs/changelogs/versions.md",
+      "historical_url": "https://github.com/nmban/Purrnet-Stray_Help/blob/e6140a571228044fe670b500e245f6bb370b2e06/docs/changelogs/versions.md",
+      "source_revision": "e6140a571228044fe670b500e245f6bb370b2e06",
+      "note": "Version is for PurrDiction (dev.purrnet.purrdiction), NOT PurrNet core."
+    },
+    {
+      "id": "VOICE_CHAT_NO_BUILTIN",
+      "title": "Historical claim that PurrNet has no built-in voice chat",
+      "classification": "stale_guidance",
+      "claimed_fixed_in": null,
+      "search_terms": [
+        "purrnet built in voice chat",
+        "purrvoice available",
+        "voice chat purrnet",
+        "no voice chat purrnet"
+      ],
+      "historical_hypothesis": "Archived Dec 2024 FAQ states PurrNet has no built-in voice chat; even Stray Help's own updates.txt announced PurrVoice Early Access on 21/06/2025, and PurrVoice (dev.purrnet.voice) is now free and MIT-licensed in development and production.",
+      "verify": "Consult current tools/purrvoice-voice-chat/README.md (dev.purrnet.voice) or integrations/dissonance.md; do not repeat the 2024 claim that no native PurrNet voice package exists.",
+      "official_docs": [
+        "tools/purrvoice-voice-chat/README.md",
+        "integrations/dissonance.md"
+      ],
+      "historical_source": "docs/FAQ.md",
+      "historical_url": "https://github.com/nmban/Purrnet-Stray_Help/blob/e6140a571228044fe670b500e245f6bb370b2e06/docs/FAQ.md",
+      "source_revision": "e6140a571228044fe670b500e245f6bb370b2e06",
+      "note": "SUPERSEDED: PurrVoice (dev.purrnet.voice) is free and MIT-licensed, and Dissonance has an official integration."
+    },
+    {
+      "id": "STEAM_NO_PLAYER_ID_LOOKUP",
+      "title": "Historical claim that PurrNet has no Steam player ID lookup",
+      "classification": "stale_guidance",
+      "claimed_fixed_in": null,
+      "search_terms": [
+        "steam id lookup connection",
+        "steam name of owner",
+        "steamid from playerid"
+      ],
+      "historical_hypothesis": "Archived Dec 2024 FAQ claims there is no direct call for Steam player info; PurrNet v1.19.0 added Steam ID lookup for connections (and SteamTransport later gained Facepunch.Steamworks support).",
+      "verify": "Inspect installed SteamTransport API for connection-to-SteamID lookup and verify whether Steamworks.NET or Facepunch.Steamworks is active.",
+      "official_docs": [
+        "systems-and-modules/transports/steam-transport.md"
+      ],
+      "historical_source": "docs/FAQ.md",
+      "historical_url": "https://github.com/nmban/Purrnet-Stray_Help/blob/e6140a571228044fe670b500e245f6bb370b2e06/docs/FAQ.md",
+      "source_revision": "e6140a571228044fe670b500e245f6bb370b2e06",
+      "note": "Superseded by v1.19.0 Steam ID connection lookup; check installed SteamTransport source."
+    },
+    {
+      "id": "ADDRESSABLES_MANUAL_PROVIDER",
+      "title": "Historical advice to implement Addressables via custom PR #92 IPrefabProvider",
+      "classification": "stale_guidance",
+      "claimed_fixed_in": null,
+      "search_terms": [
+        "addressables iprefabprovider pr 92",
+        "custom prefab provider addressables",
+        "implement addressables purrnet"
+      ],
+      "historical_hypothesis": "Archived FAQ advises building a custom IPrefabProvider from PR #92; PurrNet v1.19.0 added built-in Addressables scenes/prefabs support and v1.20.0+ unified Network Assets, Prefabs, and Addressables workflows.",
+      "verify": "Check current official Addressables docs and installed NetworkManager Addressables/PrefabProvider APIs before writing a custom provider.",
+      "official_docs": [
+        "systems-and-modules/addressables/README.md",
+        "systems-and-modules/addressables/addressable-spawning-and-despawning.md"
+      ],
+      "historical_source": "docs/FAQ.md",
+      "historical_url": "https://github.com/nmban/Purrnet-Stray_Help/blob/e6140a571228044fe670b500e245f6bb370b2e06/docs/FAQ.md",
+      "source_revision": "e6140a571228044fe670b500e245f6bb370b2e06",
+      "note": "Superseded by built-in Addressables support in v1.19.0/v1.20.0+."
+    },
+    {
+      "id": "TCP_FOR_INTERNET",
+      "title": "Historical FAQ advice to use raw TCP transport for internet play",
+      "classification": "stale_guidance",
+      "claimed_fixed_in": null,
+      "search_terms": [
+        "tcp transport internet",
+        "which transport udp tcp",
+        "tcp more reliable internet"
+      ],
+      "historical_hypothesis": "Archived Dec 2024 FAQ suggested raw TCP for internet play; modern PurrNet games use UDPTransport (with reliable/unreliable channels), PurrTransport (UDP + NAT P2P + free production PurrRelay), UTP/Relay, SteamTransport, or WebTransport for browsers.",
+      "verify": "Select transport based on target platforms, NAT traversal, and relay/dedicated topology using current official transport docs.",
+      "official_docs": [
+        "systems-and-modules/transports/udp-transport.md",
+        "systems-and-modules/transports/purr-transport.md"
+      ],
+      "historical_source": "docs/FAQ.md",
+      "historical_url": "https://github.com/nmban/Purrnet-Stray_Help/blob/e6140a571228044fe670b500e245f6bb370b2e06/docs/FAQ.md",
+      "source_revision": "e6140a571228044fe670b500e245f6bb370b2e06",
+      "note": "Do not default to raw TCP for real-time internet gameplay."
+    },
+    {
+      "id": "HOST_RACE_CONDITIONS_IN_REWORK",
+      "title": "Historical notice that host race conditions are 'in rework'",
+      "classification": "stale_guidance",
+      "claimed_fixed_in": null,
+      "search_terms": [
+        "host race conditions rework",
+        "core systems being reworked host",
+        "host mode race condition"
+      ],
+      "historical_hypothesis": "Archived Dec 10, 2024 notice stated host object/hierarchy handling was under rework (predating HierarchyV2 and v1.4–v1.20 releases).",
+      "verify": "Diagnose modern host issues by checking dual-context OnSpawned(bool asServer), auto-start flags, RPC runLocally/RunLocally, and scene load order on the installed version.",
+      "official_docs": [
+        "systems-and-modules/network-manager/README.md",
+        "systems-and-modules/network-identity/spawning-and-despawning/README.md"
+      ],
+      "historical_source": "docs/QUICK_REFERENCE.md",
+      "historical_url": "https://github.com/nmban/Purrnet-Stray_Help/blob/e6140a571228044fe670b500e245f6bb370b2e06/docs/QUICK_REFERENCE.md",
+      "source_revision": "e6140a571228044fe670b500e245f6bb370b2e06",
+      "note": "Dec 2024 announcement; do not tell users on modern versions that host mode is currently unimplemented or under initial rework."
     }
   ]
 }

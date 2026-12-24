@@ -15,10 +15,22 @@ PREDICTION = "dev.purrnet.purrdiction"
 PREFIX = "dev.purrnet."
 ASSET_NAMES = {
     "PurrNet": CORE, "PurrDiction": PREDICTION, "PurrLobby": "dev.purrnet.purrlobby",
-    "PurrVoice": "dev.purrnet.purrvoice", "PurrUI": "dev.purrnet.purrui",
-    "PurrServices": "dev.purrnet.purrservices", "PurrLay": "dev.purrnet.purrlay",
+    "PurrVoice": "dev.purrnet.voice", "PurrUI": "dev.purrnet.ui",
+    "PurrServices": "dev.purrnet.services", "PurrLay": "dev.purrnet.purrlay",
+    "HostMigration": "dev.purrnet.host-migration",
+    "PurrNetEOSTransport": "dev.purrnet.eostransport",
+    "PurrNet-Facepunch": "dev.purrnet.facepunch",
+    "PurrNet-Dissonance": "dev.purrnet.dissonance",
+    "PurrNet-Conversion-Tool": "dev.purrnet.conversion",
+    "PurrSave": "dev.purrnet.saving",
+    "PurrPipes": "dev.purrnet.purrpipes",
+    "PurrMonitor": "dev.purrnet.monitor",
+    "PurrDiagnostics": "dev.purrnet.diagnostics",
+    "PlatformOrchestrator": "dev.purrnet.platformorchestrator",
+    "Essentials": "dev.purrnet.essentials",
 }
 SHA = re.compile(r"[0-9a-fA-F]{40}")
+PACKAGE_RESOLUTION = "Library/PackageManager/projectResolution.json"
 
 
 def project_root(project: str | Path) -> Path:
@@ -99,11 +111,51 @@ def inventory(root, warnings):
     return found
 
 
-def resolve_package(name, requested, locked, candidates, warnings):
+def resolved_git_cache(root, name, requested, locator, revision, candidates, outputs):
+    if not isinstance(locator, str):
+        return None, False
+    if requested is not None and requested != locator:
+        return None, False
+    locator_ref = locator.rpartition("#")[2].lower() if "#" in locator else ""
+    if SHA.fullmatch(locator_ref) and locator_ref != revision:
+        return None, False
+    record = outputs.get(f"{name}@{locator}")
+    if not isinstance(record, dict) or record.get("name") != name or record.get("source") != "git":
+        return None, False
+    path = record.get("resolvedPath")
+    version = exact_version(record.get("version"))
+    if not isinstance(path, str) or version is None:
+        return None, False
+    try:
+        resolved_path = Path(path).resolve()
+    except OSError:
+        return None, False
+    # Only select paths already validated by inventory, never open the record's path directly.
+    candidate = next(
+        (item for item in candidates if (root / item["path"]).resolve() == resolved_path and item["version"] == version),
+        None,
+    )
+    if candidate is None:
+        return None, False
+    record_hash = record.get("hash")
+    record_fp = record.get("fingerprint")
+    # A branch or tag can point to a different commit while retaining the same resolution key;
+    # only mark commit provenance verified when pinned or matching an explicit revision field.
+    revision_verified = (
+        locator_ref == revision
+        or (isinstance(record_hash, str) and record_hash.lower() == revision)
+        or (isinstance(record_fp, str) and record_fp.lower() == revision)
+    )
+    return candidate, revision_verified
+
+
+def resolve_package(root, name, requested, locked, candidates, outputs, warnings):
     lock = locked if isinstance(locked, dict) else {}
+    declared = requested is not None or bool(lock)
     lock_kind = lock.get("source")
     lock_kind = lock_kind if lock_kind in ("git", "registry", "local", "embedded", "builtin") else None
     lock_version = exact_version(lock.get("version")) if lock_kind != "git" else None
+    manifest_version = exact_version(requested)
     lock_hash = lock.get("hash")
     revision = lock_hash.lower() if lock_kind == "git" and isinstance(lock_hash, str) and SHA.fullmatch(lock_hash) else None
     requested_ref = requested.rpartition("#")[2] if isinstance(requested, str) and "#" in requested else None
@@ -116,28 +168,48 @@ def resolve_package(name, requested, locked, candidates, warnings):
         warnings.append(f"{name}: requested Git ref has no resolved commit in the lockfile.")
     if requested_ref and SHA.fullmatch(requested_ref) and revision and requested_ref.lower() != revision:
         warnings.append(f"{name}: requested Git commit differs from the resolved lockfile commit.")
-    if exact_version(requested) and lock_version and requested != lock_version:
+    if manifest_version and lock_version and manifest_version != lock_version:
         warnings.append(f"{name}: manifest version differs from the lockfile version.")
 
     embedded = [item for item in candidates if item["origin"] == "embedded"]
     cached = [item for item in candidates if item["origin"] == "cache"]
     assets = [item for item in candidates if item["origin"] == "assets"]
+    by_revision = []
     if embedded:
         selected = embedded + assets
     elif lock_kind in ("local", "embedded") or (isinstance(requested, str) and requested.startswith("file:")):
         selected = assets
         warnings.append(f"{name}: local dependency paths are only inspected in supported project directories.")
+    elif not declared:
+        selected = assets
+        if cached and not assets:
+            warnings.append(
+                f"{name}: residual Library/PackageCache entry found without manifest or lockfile activation; ignoring stale cache."
+            )
     else:
-        matching = [item for item in cached if item["version"] == lock_version] if lock_version else cached
+        expected_version = lock_version or manifest_version
+        matching = [item for item in cached if item["version"] == expected_version] if expected_version else cached
         if revision:
-            tagged = {
-                item["path"]: suffix for item in matching
-                if re.fullmatch(r"[0-9a-f]{7,40}", suffix := item["path"].rpartition("@")[2].lower())
-            }
-            by_revision = [item for item in matching if revision.startswith(tagged.get(item["path"], "unmatched"))]
-            matching = by_revision or [item for item in matching if item["path"] not in tagged]
-            if tagged and not matching:
-                warnings.append(f"{name}: cached source suffixes conflict with the resolved Git revision.")
+            resolved, revision_verified = resolved_git_cache(
+                root, name, requested, lock.get("version"), revision, matching, outputs
+            )
+            if resolved:
+                matching = [resolved]
+                if revision_verified:
+                    by_revision = [resolved]
+                else:
+                    warnings.append(
+                        f"{name}: cached Git source resolved via Unity projectResolution.json for branch/tag ref; exact commit provenance is unverified."
+                    )
+            else:
+                tagged = {
+                    item["path"]: suffix for item in matching
+                    if re.fullmatch(r"[0-9a-f]{7,40}", suffix := item["path"].rpartition("@")[2].lower())
+                }
+                by_revision = [item for item in matching if revision.startswith(tagged.get(item["path"], "unmatched"))]
+                matching = by_revision or [item for item in matching if item["path"] not in tagged]
+                if tagged and not matching:
+                    warnings.append(f"{name}: Unity metadata does not link cached sources to the resolved Git revision.")
         selected = (matching if revision else matching or cached) + assets
     active = selected[0] if len(selected) == 1 else None
     version = active["version"] if active else None
@@ -148,8 +220,9 @@ def resolve_package(name, requested, locked, candidates, warnings):
         warnings.append(f"{name}: installed C# source directory unavailable.")
         version = lock_version
         version_source = "Packages/packages-lock.json" if version else None
-    elif lock_version and version and lock_version != version:
-        warnings.append(f"{name}: installed version {version} conflicts with lockfile {lock_version}.")
+    elif (expected_ver := lock_version or manifest_version) and version and expected_ver != version:
+        label = "lockfile" if lock_version else "manifest"
+        warnings.append(f"{name}: installed version {version} conflicts with {label} {expected_ver}.")
         if active["origin"] != "embedded":
             version = version_source = None
     elif active["origin"] == "cache" and (lock_kind == "git" or requested_git) and not revision:
@@ -161,9 +234,10 @@ def resolve_package(name, requested, locked, candidates, warnings):
         warnings.append(f"{name}: the Git lockfile revision is not evidence for the {active['origin']} sources.")
     return {
         "package": name, "version": version, "version_source": version_source,
-        "manifest_version": exact_version(requested), "requested_git_ref": requested_ref,
+        "manifest_version": manifest_version, "requested_git_ref": requested_ref,
         "lock_source": lock_kind, "lock_version": lock_version, "lock_revision": revision,
         "revision_source": "Packages/packages-lock.json" if revision else None,
+        "active_source_revision": revision if active in by_revision else None,
         "active_source": active, "source_candidates": candidates[:8],
         "csharp_source_roots": [active["path"]] if active else [],
     }
@@ -184,13 +258,16 @@ def inspect_project(project: str | Path) -> dict:
     manifest = dependencies(root, "manifest.json", warnings)
     locked = dependencies(root, "packages-lock.json", warnings)
     sources = inventory(root, warnings)
+    resolution = root / PACKAGE_RESOLUTION
+    outputs = load_json(root, resolution, warnings).get("outputs") if within(root, resolution) else None
+    outputs = outputs if isinstance(outputs, dict) else {}
     names = sorted(manifest.keys() | locked.keys() | sources.keys() | {CORE, PREDICTION})
     if len(names) > 50:
         warnings.append("Associated package list capped at 48.")
     packages = {}
     for name in [CORE, PREDICTION, *(name for name in names if name not in (CORE, PREDICTION))][:50]:
         known = name in manifest or name in locked or name in sources
-        packages[name] = resolve_package(name, manifest.get(name), locked.get(name), sources.get(name, []), warnings) if known else None
+        packages[name] = resolve_package(root, name, manifest.get(name), locked.get(name), sources.get(name, []), outputs, warnings) if known else None
         if not known:
             warnings.append(f"{name}: no manifest, lockfile or installed package evidence.")
     return {
